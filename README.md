@@ -6,6 +6,12 @@ The classic three-window layout (Main Player, Equalizer, Playlist Editor) is reb
 with crisp vector graphics and anti-aliased typography instead of the original
 low-resolution bitmap skin.
 
+## Screenshots
+
+<p align="center">
+  <img src="docs/screenshots/desktop.png" alt="amplayer desktop" width="420" />
+</p>
+
 ## Features
 
 - **Winamp3 remastered skin** — silver beveled panels, gold title rules, black
@@ -50,7 +56,8 @@ low-resolution bitmap skin.
 - **Built-in demo track** — a generated retro synth loop plays on first launch.
 - **Auto-adaptive layout** — the stage is designed at a 2× resolution and uniformly
   scaled to fit any screen:
-  - Android portrait/tablet: stacked panels scaled to fill the width
+  - Android portrait/tablet: stacked panels fill the whole screen, with the
+    playlist editor expanding to use the remaining height
   - Android landscape: two-column layout (Main + Playlist | Equalizer)
   - Desktop: scales with the window, initial window sized to fit the stack
 

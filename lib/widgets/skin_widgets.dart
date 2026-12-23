@@ -232,6 +232,9 @@ class WinampWindow extends StatelessWidget {
   final List<Widget> trailing;
   final bool showGrip;
 
+  /// When true the body expands to fill the height given by the parent.
+  final bool expand;
+
   const WinampWindow({
     super.key,
     required this.title,
@@ -239,6 +242,7 @@ class WinampWindow extends StatelessWidget {
     this.leading = const [],
     this.trailing = const [],
     this.showGrip = false,
+    this.expand = false,
   });
 
   @override
@@ -260,11 +264,11 @@ class WinampWindow extends StatelessWidget {
       child: Stack(
         children: [
           Column(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               TitleBar(title: title, leading: leading, trailing: trailing),
-              child,
+              if (expand) Expanded(child: child) else child,
             ],
           ),
           if (showGrip)

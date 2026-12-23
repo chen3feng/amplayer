@@ -79,6 +79,45 @@ class PlayerHome extends StatelessWidget {
                       // large and legible instead of shrinking to fit height.
                       final useColumns = isAndroid && landscape;
 
+                      // Android portrait: scale the stage to the screen width
+                      // and let the playlist editor grow to fill the remaining
+                      // height instead of leaving empty bars above and below.
+                      if (isAndroid && !landscape) {
+                        const stageWidth = 550.0;
+                        // Natural height of the three stacked panels at
+                        // design scale; below this the plain contain fit is
+                        // used.
+                        const naturalHeight = 800.0;
+                        final scale = constraints.maxWidth / stageWidth;
+                        final designHeight = constraints.maxHeight / scale;
+                        if (designHeight > naturalHeight + 24) {
+                          return SizedBox.expand(
+                            child: FittedBox(
+                              fit: BoxFit.contain,
+                              alignment: Alignment.center,
+                              child: SizedBox(
+                                width: stageWidth,
+                                height: designHeight,
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.max,
+                                  children: [
+                                    MainWindow(c: c),
+                                    if (c.showEq) EqualizerWindow(c: c),
+                                    if (c.showPlaylist)
+                                      Expanded(
+                                        child: PlaylistWindow(
+                                          c: c,
+                                          expand: true,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        }
+                      }
+
                       final Widget stage;
                       if (useColumns) {
                         stage = Row(

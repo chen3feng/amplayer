@@ -185,6 +185,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     expect(tester.takeException(), isNull);
     expect(find.byType(MainWindow), findsOneWidget);
+    // Tall portrait screens stretch the playlist editor to fill the stage.
+    expect(tester.widget<PlaylistWindow>(find.byType(PlaylistWindow)).expand,
+        isTrue);
 
     // Phone landscape (Android uses a two-column stage)
     tester.view.physicalSize = const Size(844 * 3, 390 * 3);
@@ -192,6 +195,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     expect(tester.takeException(), isNull);
     expect(find.byType(MainWindow), findsOneWidget);
+    expect(tester.widget<PlaylistWindow>(find.byType(PlaylistWindow)).expand,
+        isFalse);
   });
 
   test('infoLine reflects probed stream metadata', () async {

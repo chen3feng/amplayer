@@ -12,7 +12,11 @@ import 'skin_widgets.dart';
 class PlaylistWindow extends StatefulWidget {
   final PlayerController c;
 
-  const PlaylistWindow({super.key, required this.c});
+  /// When true the track list expands to fill the height given by the parent.
+  /// Used on mobile portrait where the stage stretches to the full screen.
+  final bool expand;
+
+  const PlaylistWindow({super.key, required this.c, this.expand = false});
 
   @override
   State<PlaylistWindow> createState() => _PlaylistWindowState();
@@ -37,6 +41,7 @@ class _PlaylistWindowState extends State<PlaylistWindow> {
     return WinampWindow(
       title: 'PLAYLIST EDITOR',
       showGrip: true,
+      expand: widget.expand,
       leading: [
         Padding(
           padding: const EdgeInsets.only(right: 2),
@@ -56,22 +61,12 @@ class _PlaylistWindowState extends State<PlaylistWindow> {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
         child: Column(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: widget.expand ? MainAxisSize.max : MainAxisSize.min,
           children: [
-            Container(
-              height: 144,
-              decoration: insetDecoration(
-                gradient: const LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Color(0xFF0B0E0F), Color(0xFF040506)],
-                ),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: visible.isEmpty
-                  ? _emptyState(c)
-                  : _trackList(c, visible),
-            ),
+            if (widget.expand)
+              Expanded(child: _listBox(c, visible))
+            else
+              SizedBox(height: 144, child: _listBox(c, visible)),
             const SizedBox(height: 6),
             _selectBar(c),
             const SizedBox(height: 6),
@@ -82,6 +77,20 @@ class _PlaylistWindowState extends State<PlaylistWindow> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _listBox(PlayerController c, List<int> visible) {
+    return Container(
+      decoration: insetDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF0B0E0F), Color(0xFF040506)],
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: visible.isEmpty ? _emptyState(c) : _trackList(c, visible),
     );
   }
 
