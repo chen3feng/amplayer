@@ -321,7 +321,7 @@ Future<void> showAbout(BuildContext context) {
                   decoration: insetDecoration(color: const Color(0xFF07090A)),
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                   child: const Text(
-                    'macOS  •  Windows  •  Android\nVersion 0.1.0',
+                    'macOS  •  Windows  •  Linux  •  Android\nVersion 0.1.0',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontFamily: 'BarlowSemiCondensed',

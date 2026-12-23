@@ -1,6 +1,6 @@
 # amplayer
 
-A Winamp3-inspired music player, **remastered** in Flutter for **macOS, Windows and Android**, to reminisce about my youth.
+A Winamp3-inspired music player, **remastered** in Flutter for **macOS, Windows, Linux and Android**, to reminisce about my youth.
 
 The classic three-window layout (Main Player, Equalizer, Playlist Editor) is rebuilt
 with crisp vector graphics and anti-aliased typography instead of the original
@@ -22,7 +22,7 @@ low-resolution bitmap skin.
   - Shuffle, repeat (off → all → one) and crossfade toggles
   - EQ / ML / PL panel buttons, main menu, About dialog
 - **Real audio engine** — [SoLoud](https://pub.dev/packages/flutter_soloud) plays
-  WAV, MP3, FLAC, OGG and more on macOS, Windows and Android.
+  WAV, MP3, FLAC, OGG and more on macOS, Windows, Linux and Android.
 - **Equalizer**
   - ON / AUTO toggles, response graph reflecting the current curve
   - **Real 10-band parametric EQ** applied to the audio output (SoLoud global
@@ -60,6 +60,7 @@ low-resolution bitmap skin.
 flutter pub get
 flutter run -d macos      # macOS
 flutter run -d windows    # Windows
+flutter run -d linux      # Linux
 flutter run -d android    # Android device / emulator
 ```
 
@@ -68,8 +69,16 @@ flutter run -d android    # Android device / emulator
 ```bash
 flutter build macos
 flutter build windows
+flutter build linux
 flutter build apk --release
 ```
+
+## CI & Releases
+
+GitHub Actions (`.github/workflows/ci.yml`) runs `flutter analyze` and
+`flutter test`, then builds Android (APK), macOS (zip), Linux (tar.gz) and
+Windows (zip) release artifacts. Pushing a `v*` tag publishes a GitHub Release
+with all four packages attached.
 
 ## Project layout
 

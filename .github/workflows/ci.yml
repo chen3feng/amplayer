@@ -112,10 +112,38 @@ jobs:
           path: amplayer-windows-x64.zip
           if-no-files-found: error
 
+  build-linux:
+    name: Build Linux app
+    needs: analyze-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libstdc++-12-dev
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+      - run: flutter build linux --release
+      - run: tar -czf amplayer-linux-x64.tar.gz -C build/linux/x64/release/bundle .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: amplayer-linux
+          path: amplayer-linux-x64.tar.gz
+          if-no-files-found: error
+
   release:
     name: Publish GitHub release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build-android, build-macos, build-windows]
+    needs: [build-android, build-macos, build-linux, build-windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -133,6 +161,7 @@ jobs:
           tag="${GITHUB_REF_NAME}"
           mv dist/amplayer-android.apk "dist/amplayer-${tag}-android.apk"
           mv dist/amplayer-macos.zip "dist/amplayer-${tag}-macos.zip"
+          mv dist/amplayer-linux-x64.tar.gz "dist/amplayer-${tag}-linux-x64.tar.gz"
           mv dist/amplayer-windows-x64.zip "dist/amplayer-${tag}-windows-x64.zip"
           gh release create "${tag}" dist/amplayer-"${tag}"-* \
             --repo "${GITHUB_REPOSITORY}" \
