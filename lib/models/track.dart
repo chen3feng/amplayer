@@ -1,0 +1,166 @@
+import 'package:path/path.dart' as p;
+
+/// Metadata read from an audio file's tags and stream headers.
+class TrackMetadata {
+  final String? title;
+  final String? artist;
+  final String? album;
+  final String? genre;
+  final int? year;
+  final int? bitrate; // kbps
+  final int? sampleRate; // Hz
+  final int? channels;
+  final Duration? duration;
+
+  const TrackMetadata({
+    this.title,
+    this.artist,
+    this.album,
+    this.genre,
+    this.year,
+    this.bitrate,
+    this.sampleRate,
+    this.channels,
+    this.duration,
+  });
+
+  bool get isEmpty =>
+      title == null &&
+      artist == null &&
+      album == null &&
+      genre == null &&
+      year == null &&
+      bitrate == null &&
+      sampleRate == null &&
+      channels == null &&
+      duration == null;
+}
+
+/// A single entry in the playlist.
+class Track {
+  final String id;
+  String title;
+  String artist;
+  final String path;
+  final bool isAsset;
+  Duration? duration;
+
+  String? album;
+  String? genre;
+  int? year;
+  int? bitrate; // kbps
+  int? sampleRate; // Hz
+  int? channels;
+
+  Track({
+    required this.id,
+    required this.title,
+    required this.artist,
+    required this.path,
+    this.isAsset = false,
+    this.duration,
+    this.album,
+    this.genre,
+    this.year,
+    this.bitrate,
+    this.sampleRate,
+    this.channels,
+  });
+
+  String get displayTitle {
+    if (artist.isEmpty || artist == 'Unknown Artist') return title;
+    return '$artist - $title';
+  }
+
+  /// Applies probed metadata, keeping filename-derived values as fallback.
+  void applyMetadata(TrackMetadata m) {
+    final t = m.title?.trim();
+    if (t != null && t.isNotEmpty) title = t;
+    final a = m.artist?.trim();
+    if (a != null && a.isNotEmpty) artist = a;
+    final al = m.album?.trim();
+    if (al != null && al.isNotEmpty) album = al;
+    final g = m.genre?.trim();
+    if (g != null && g.isNotEmpty) genre = g;
+    if (m.year != null) year = m.year;
+    if (m.bitrate != null && m.bitrate! > 0) bitrate = m.bitrate;
+    if (m.sampleRate != null && m.sampleRate! > 0) sampleRate = m.sampleRate;
+    if (m.channels != null && m.channels! > 0) channels = m.channels;
+    if (m.duration != null && m.duration! > Duration.zero) duration = m.duration;
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'artist': artist,
+        'path': path,
+        'isAsset': isAsset,
+        'durationMs': duration?.inMilliseconds,
+        if (album != null) 'album': album,
+        if (genre != null) 'genre': genre,
+        if (year != null) 'year': year,
+        if (bitrate != null) 'bitrate': bitrate,
+        if (sampleRate != null) 'sampleRate': sampleRate,
+        if (channels != null) 'channels': channels,
+      };
+
+  factory Track.fromJson(Map<String, dynamic> json) {
+    return Track(
+      id: json['id'] as String? ??
+          DateTime.now().microsecondsSinceEpoch.toString(),
+      title: json['title'] as String? ?? 'Unknown',
+      artist: json['artist'] as String? ?? 'Unknown Artist',
+      path: json['path'] as String? ?? '',
+      isAsset: json['isAsset'] as bool? ?? false,
+      duration: json['durationMs'] == null
+          ? null
+          : Duration(milliseconds: json['durationMs'] as int),
+      album: json['album'] as String?,
+      genre: json['genre'] as String?,
+      year: json['year'] as int?,
+      bitrate: json['bitrate'] as int?,
+      sampleRate: json['sampleRate'] as int?,
+      channels: json['channels'] as int?,
+    );
+  }
+
+  /// Built-in demo track so the player makes sound on first launch.
+  factory Track.demo() => Track(
+        id: 'demo',
+        title: 'Retro Synth Demo',
+        artist: 'amplayer',
+        path: 'assets/demo_retro.wav',
+        isAsset: true,
+        duration: const Duration(seconds: 12),
+        album: 'amplayer Demos',
+        genre: 'Synthwave',
+        year: 2026,
+        bitrate: 352,
+        sampleRate: 22050,
+        channels: 1,
+      );
+
+  /// Derives artist / title from a file name such as "Artist - Title.mp3".
+  factory Track.fromPath(String path) {
+    final base = p.basenameWithoutExtension(path);
+    var name = base
+        .replaceFirst(RegExp(r'^\d{1,3}\s*[.\-–)]\s*'), '')
+        .replaceAll('_', ' ')
+        .trim();
+    if (name.isEmpty) name = base;
+
+    var artist = 'Unknown Artist';
+    var title = name;
+    final parts = name.split(' - ');
+    if (parts.length >= 2) {
+      artist = parts.first.trim();
+      title = parts.sublist(1).join(' - ').trim();
+    }
+    return Track(
+      id: '${DateTime.now().microsecondsSinceEpoch}_${path.hashCode}',
+      title: title,
+      artist: artist,
+      path: path,
+    );
+  }
+}

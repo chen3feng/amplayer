@@ -1,0 +1,377 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:amplayer/app.dart';
+import 'package:amplayer/models/track.dart';
+import 'package:amplayer/state/player_controller.dart';
+import 'package:amplayer/state/spectrum_data.dart';
+import 'package:amplayer/utils/format.dart';
+import 'package:amplayer/utils/metadata.dart';
+import 'package:amplayer/utils/playlist_io.dart';
+import 'package:amplayer/widgets/digital_display.dart';
+import 'package:amplayer/widgets/main_window.dart';
+import 'package:amplayer/widgets/playlist_window.dart';
+import 'package:amplayer/widgets/skin_widgets.dart';
+
+Future<PlayerController> _testController() async {
+  SharedPreferences.setMockInitialValues({});
+  final prefs = await SharedPreferences.getInstance();
+  return PlayerController(prefs, bindAudio: false);
+}
+
+void main() {
+  test('Track.fromPath parses artist and title from file name', () {
+    final t = Track.fromPath('/music/05. Lady Gaga - Judas.mp3');
+    expect(t.artist, 'Lady Gaga');
+    expect(t.title, 'Judas');
+    expect(t.displayTitle, 'Lady Gaga - Judas');
+    expect(t.isAsset, isFalse);
+  });
+
+  test('Track.fromPath falls back to file name as title', () {
+    final t = Track.fromPath('/music/untitled_track.wav');
+    expect(t.artist, 'Unknown Artist');
+    expect(t.title, 'untitled track');
+    expect(t.displayTitle, 'untitled track');
+  });
+
+  test('Track JSON round-trips', () {
+    final t = Track.demo();
+    final copy = Track.fromJson(t.toJson());
+    expect(copy.title, t.title);
+    expect(copy.artist, t.artist);
+    expect(copy.isAsset, isTrue);
+    expect(copy.duration, t.duration);
+    expect(copy.album, t.album);
+    expect(copy.bitrate, t.bitrate);
+    expect(copy.sampleRate, t.sampleRate);
+    expect(copy.channels, t.channels);
+  });
+
+  test('Track.applyMetadata overrides fallback fields', () {
+    final t = Track.fromPath('/music/unknown_file.mp3');
+    t.applyMetadata(const TrackMetadata(
+      title: 'Real Title',
+      artist: 'Real Artist',
+      album: 'Album',
+      genre: 'Rock',
+      year: 1999,
+      bitrate: 320,
+      sampleRate: 48000,
+      channels: 2,
+      duration: Duration(minutes: 3),
+    ));
+    expect(t.title, 'Real Title');
+    expect(t.artist, 'Real Artist');
+    expect(t.displayTitle, 'Real Artist - Real Title');
+    expect(t.album, 'Album');
+    expect(t.genre, 'Rock');
+    expect(t.year, 1999);
+    expect(t.bitrate, 320);
+    expect(t.sampleRate, 48000);
+    expect(t.channels, 2);
+    expect(t.duration, const Duration(minutes: 3));
+  });
+
+  test('fmtDuration formats durations', () {
+    expect(fmtDuration(null), '--:--');
+    expect(fmtDuration(const Duration(seconds: 0)), '0:00');
+    expect(fmtDuration(const Duration(minutes: 2, seconds: 11)), '2:11');
+    expect(fmtDuration(const Duration(minutes: 7, seconds: 5)), '7:05');
+  });
+
+  test('Equalizer presets update bands and auto preamp', () async {
+    final c = await _testController();
+    c.applyPreset('Rock');
+    expect(c.eqPresetName, 'Rock');
+    expect(c.eqBands.first, 5.0);
+    c.toggleEqAuto();
+    expect(c.eqAuto, isTrue);
+    expect(c.preamp, -5.0);
+    c.setBand(0, 10.0);
+    expect(c.eqPresetName, 'Custom');
+    expect(c.preamp, -10.0);
+  });
+
+  testWidgets('SevenSegmentDisplay renders', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: Center(child: SevenSegmentDisplay(text: '2:11')),
+        ),
+      ),
+    );
+    expect(find.byType(SevenSegmentDisplay), findsOneWidget);
+  });
+
+  testWidgets('SkinButton fires onTap', (tester) async {
+    var taps = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SkinButton(
+              width: 46,
+              height: 44,
+              onTap: () => taps++,
+              child: const Icon(Icons.play_arrow),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byType(SkinButton));
+    await tester.pumpAndSettle();
+    expect(taps, 1);
+  });
+
+  testWidgets('Main menu popup opens from the W button', (tester) async {
+    final c = await _testController();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: Center(child: MainWindow(c: c))),
+      ),
+    );
+    await tester.tap(find.byTooltip('Main menu').first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('About amplayer'), findsOneWidget);
+    expect(find.text('Media Library'), findsOneWidget);
+  });
+
+  testWidgets('Playlist filter narrows the visible tracks', (tester) async {
+    final c = await _testController();
+    c.addFiles([
+      '/music/Artist One - Alpha.mp3',
+      '/music/Artist Two - Beta.mp3',
+    ]);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: AnimatedBuilder(
+              animation: c,
+              builder: (_, _) => PlaylistWindow(c: c),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('1. amplayer - Retro Synth Demo'), findsOneWidget);
+    expect(find.text('2. Artist One - Alpha'), findsOneWidget);
+    expect(find.text('3. Artist Two - Beta'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'beta');
+    await tester.pump();
+    expect(find.textContaining('Beta'), findsOneWidget);
+    expect(find.textContaining('Alpha'), findsNothing);
+  });
+
+  testWidgets('Stage adapts to portrait and landscape screens', (tester) async {
+    final c = await _testController();
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    // Phone portrait
+    tester.view.devicePixelRatio = 3.0;
+    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+    await tester.pumpWidget(AmplayerApp(controller: c));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.takeException(), isNull);
+    expect(find.byType(MainWindow), findsOneWidget);
+
+    // Phone landscape (Android uses a two-column stage)
+    tester.view.physicalSize = const Size(844 * 3, 390 * 3);
+    await tester.pumpWidget(AmplayerApp(controller: c));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.takeException(), isNull);
+    expect(find.byType(MainWindow), findsOneWidget);
+  });
+
+  test('infoLine reflects probed stream metadata', () async {
+    final c = await _testController();
+    expect(c.infoLine, '352KBPS  MONO  22.0KHZ');
+    c.playlist.add(Track(
+      id: 't2',
+      title: 'Song',
+      artist: 'Artist',
+      path: '/music/song.flac',
+      bitrate: 900,
+      sampleRate: 48000,
+      channels: 2,
+    ));
+    c.playlist.removeAt(0);
+    c.currentIndex = 0;
+    expect(c.infoLine, '900KBPS  STEREO  48.0KHZ');
+  });
+
+  test('Volume, mute and persistence', () async {
+    final c = await _testController();
+    c.setVolume(0.35);
+    expect(c.volume, closeTo(0.35, 1e-9));
+    c.toggleMute();
+    expect(c.muted, isTrue);
+    // Raising the volume unmutes.
+    c.setVolume(0.6);
+    expect(c.muted, isFalse);
+    expect(c.volume, closeTo(0.6, 1e-9));
+  });
+
+  test('Multi-select and reorder keep the current track', () async {
+    final c = await _testController();
+    c.addFiles(['/music/A - One.mp3', '/music/B - Two.mp3', '/music/C - Three.mp3']);
+    expect(c.playlist.length, 4);
+    final current = c.playlist[c.currentIndex];
+    c.toggleSelect(0); // deselect the current track (demo)
+    c.toggleSelect(2);
+    c.toggleSelect(3);
+    expect(c.selected, containsAll([2, 3]));
+    c.reorder(3, 0);
+    expect(c.playlist.first.displayTitle, 'C - Three');
+    expect(c.currentTrack, same(current));
+    expect(c.playlist[c.currentIndex], same(current));
+    // Selection follows the moved tracks: Three -> 0, Two -> 3.
+    expect(c.selected, containsAll([0, 3]));
+    expect(c.currentIndex, 1);
+    c.removeSelected();
+    expect(c.playlist.any((t) => t.title == 'C - Three'), isFalse);
+    expect(c.playlist.any((t) => t.title == 'B - Two'), isFalse);
+    expect(c.playlist.map((t) => t.title), ['Retro Synth Demo', 'One']);
+    expect(c.currentTrack, same(current));
+  });
+
+  test('M3U and PLS playlists parse and build', () {
+    final m3u = '#EXTM3U\n#EXTINF:10,Artist - Song\n/music/song.mp3\n'
+        'relative/track.flac\n\n';
+    final parsed = parsePlaylistContent(m3u, baseDir: '/playlists', fileName: 'a.m3u');
+    expect(parsed, ['/music/song.mp3', '/playlists/relative/track.flac']);
+
+    final pls = '[playlist]\nFile2=/music/b.mp3\nFile1=/music/a.mp3\n'
+        'Title1=A\nLength1=12\nNumberOfEntries=2\nVersion=2\n';
+    expect(parsePlaylistContent(pls, fileName: 'x.pls'), ['/music/a.mp3', '/music/b.mp3']);
+
+    final tracks = [
+      Track(
+        id: '1',
+        title: 'Song',
+        artist: 'Artist',
+        path: '/music/song.mp3',
+        duration: const Duration(seconds: 65),
+      ),
+    ];
+    final built = buildM3u(tracks);
+    expect(built, contains('#EXTM3U'));
+    expect(built, contains('#EXTINF:65,Artist - Song'));
+    expect(built, contains('/music/song.mp3'));
+    final plsBuilt = buildPls(tracks);
+    expect(plsBuilt, contains('File1=/music/song.mp3'));
+    expect(plsBuilt, contains('NumberOfEntries=1'));
+    expect(parsePlaylistContent(plsBuilt, fileName: 'e.pls'), ['/music/song.mp3']);
+  });
+
+  test('probeTrackMetadata reads WAV duration, bitrate and channels', () async {
+    final dir = await Directory.systemTemp.createTemp('amplayer_meta_');
+    addTearDown(() => dir.delete(recursive: true));
+    final file = File('${dir.path}/Artist - Tone.wav');
+    const sampleRate = 44100;
+    const channels = 2;
+    const bits = 16;
+    const frames = sampleRate ~/ 4; // 0.25 s
+    final dataSize = frames * channels * (bits ~/ 8);
+    final bytes = BytesBuilder();
+    final header = ByteData(44)
+      ..setUint32(0, 0x46464952, Endian.little) // RIFF
+      ..setUint32(4, 36 + dataSize, Endian.little)
+      ..setUint32(8, 0x45564157, Endian.little) // WAVE
+      ..setUint32(12, 0x20746D66, Endian.little) // 'fmt '
+      ..setUint32(16, 16, Endian.little)
+      ..setUint16(20, 1, Endian.little) // PCM
+      ..setUint16(22, channels, Endian.little)
+      ..setUint32(24, sampleRate, Endian.little)
+      ..setUint32(28, sampleRate * channels * (bits ~/ 8), Endian.little)
+      ..setUint16(32, channels * (bits ~/ 8), Endian.little)
+      ..setUint16(34, bits, Endian.little)
+      ..setUint32(36, 0x61746164, Endian.little) // 'data'
+      ..setUint32(40, dataSize, Endian.little);
+    bytes.add(header.buffer.asUint8List());
+    bytes.add(Uint8List(dataSize));
+    await file.writeAsBytes(bytes.toBytes());
+
+    final meta = await probeTrackMetadata(file.path);
+    expect(meta, isNotNull);
+    expect(meta!.sampleRate, sampleRate);
+    expect(meta.channels, channels);
+    expect(meta.bitrate, 1411);
+    expect(meta.duration!.inMilliseconds, closeTo(250, 5));
+  });
+
+  test('SpectrumData maps FFT bins to log-spaced bars', () {
+    final s = SpectrumData(barCount: 28);
+    final fft = Float32List(256);
+    fft[1] = 1.0; // ~86 Hz -> first bars
+    fft[5] = 0.5; // ~430 Hz -> around bar 10
+    fft[170] = 0.5; // ~14.6 kHz -> last bars
+    s.updateFromFft(fft);
+    expect(s.live, isTrue);
+    expect(s.targets.first, greaterThan(0.3));
+    expect(s.targets[10], greaterThan(0.05));
+    expect(s.targets.last, greaterThan(0.05));
+    expect(s.targets.every((v) => v >= 0.0 && v <= 1.0), isTrue);
+    s.reset();
+    expect(s.live, isFalse);
+    expect(s.targets.every((v) => v == 0), isTrue);
+  });
+
+  testWidgets('Volume slider and mute button update the controller', (tester) async {
+    final c = await _testController();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: AnimatedBuilder(
+              animation: c,
+              builder: (_, _) => MainWindow(c: c),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.byType(VolumeSlider), findsOneWidget);
+    await tester.drag(find.byType(VolumeSlider), const Offset(-400, 0));
+    await tester.pump();
+    expect(c.volume, lessThan(0.1));
+    await tester.tap(find.byTooltip('Mute'));
+    await tester.pump();
+    expect(c.muted, isTrue);
+    expect(find.byTooltip('Unmute'), findsOneWidget);
+  });
+
+  testWidgets('Playlist long-press toggles multi-selection', (tester) async {
+    final c = await _testController();
+    c.addFiles(['/music/Artist One - Alpha.mp3', '/music/Artist Two - Beta.mp3']);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: AnimatedBuilder(
+              animation: c,
+              builder: (_, _) => PlaylistWindow(c: c),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.longPress(find.text('2. Artist One - Alpha'));
+    await tester.pump();
+    expect(c.selected, contains(1));
+    await tester.longPress(find.text('3. Artist Two - Beta'));
+    await tester.pump();
+    expect(c.selected, containsAll([1, 2]));
+  });
+}

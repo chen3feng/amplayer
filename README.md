@@ -1,0 +1,120 @@
+# amplayer
+
+A Winamp3-inspired music player, **remastered** in Flutter for **macOS, Windows and Android**, to reminisce about my youth.
+
+The classic three-window layout (Main Player, Equalizer, Playlist Editor) is rebuilt
+with crisp vector graphics and anti-aliased typography instead of the original
+low-resolution bitmap skin.
+
+## Features
+
+- **Winamp3 remastered skin** — silver beveled panels, gold title rules, black
+  display, green LED indicators, orange lightning bolt. The main window title
+  bar is branded **AMPLAYER**.
+- **Main Player**
+  - Seven-segment elapsed-time display
+  - Track title with duration and real bitrate / mono-stereo / sample-rate line
+  - **Real-time FFT spectrum analyzer** fed by the audio mixer (simulated fallback
+    when no engine is attached, e.g. in tests)
+  - Seek bar (tap or drag), transport controls (prev / play / pause / stop / next)
+  - **Volume slider + mute button** (persisted)
+  - Eject button opens the native file picker and plays the first new track
+  - Shuffle, repeat (off → all → one) and crossfade toggles
+  - EQ / ML / PL panel buttons, main menu, About dialog
+- **Real audio engine** — [SoLoud](https://pub.dev/packages/flutter_soloud) plays
+  WAV, MP3, FLAC, OGG and more on macOS, Windows and Android.
+- **Equalizer**
+  - ON / AUTO toggles, response graph reflecting the current curve
+  - **Real 10-band parametric EQ** applied to the audio output (SoLoud global
+    filter chain), with preamp gain and auto-preamp
+  - PREAMP fader + 10 bands (60 Hz – 16 kHz)
+  - 13 presets (Flat, Rock, Pop, Jazz, Classical, Dance, Bass Boost, …)
+- **Playlist Editor**
+  - Track list with durations, current-track highlight, scrollbar
+  - **Real metadata parsing** (title, artist, album, genre, year, duration,
+    bitrate, sample rate, channels) read off the UI isolate on add, with file-name
+    fallback; persisted with the playlist
+  - **Multi-select** — long-press or Ctrl/Cmd/Shift-click rows, Sel toggles all
+    visible tracks; Del removes the selection
+  - **Drag to reorder** tracks using the grip handle (keeps the current track and
+    selection attached to the right tracks)
+  - Filter field, track-jump dropdown
+  - **M3U / M3U8 / PLS import** and **M3U / PLS export** via the native file picker
+  - Add / Del / Sel / Sort, shuffle order, clear playlist, Media Library
+- **Android background playback** — `audio_service` media session keeps music
+  playing when the app is backgrounded and exposes play / pause / prev / next /
+  stop / seek in the notification and on the lock screen.
+- **Persistence** — playlist (with metadata), current index, volume, mute,
+  shuffle/repeat, EQ settings and panel visibility are saved with
+  `shared_preferences`.
+- **Built-in demo track** — a generated retro synth loop plays on first launch.
+- **Auto-adaptive layout** — the stage is designed at a 2× resolution and uniformly
+  scaled to fit any screen:
+  - Android portrait/tablet: stacked panels scaled to fill the width
+  - Android landscape: two-column layout (Main + Playlist | Equalizer)
+  - Desktop: scales with the window, initial window sized to fit the stack
+
+## Run
+
+```bash
+flutter pub get
+flutter run -d macos      # macOS
+flutter run -d windows    # Windows
+flutter run -d android    # Android device / emulator
+```
+
+## Build
+
+```bash
+flutter build macos
+flutter build windows
+flutter build apk --release
+```
+
+## Project layout
+
+```text
+lib/
+  main.dart                  entry point (initializes Android media session)
+  app.dart                   app theme + adaptive scaling stage
+  skin.dart                  remastered palette, decorations, text styles
+  models/track.dart          track model + metadata fields
+  state/player_controller.dart  SoLoud playback, real EQ, playlist, persistence
+  state/spectrum_data.dart   FFT bins -> log-spaced visualizer bars
+  services/background_audio.dart  Android audio_service handler
+  utils/format.dart          duration formatting
+  utils/metadata.dart        tag/duration/channel probing (audio_metadata_reader)
+  utils/playlist_io.dart     M3U / PLS parser and writer
+  widgets/
+    main_window.dart         main player window + volume control
+    equalizer_window.dart    equalizer window + response graph
+    playlist_window.dart     playlist editor window (reorder, multi-select)
+    skin_widgets.dart        buttons, title bar, window frame, sliders, menus
+    skin_icons.dart          vector icon set (transport, volume, bolt, ...)
+    digital_display.dart     seven-segment time display
+    visualizer.dart          spectrum analyzer (real FFT + simulated fallback)
+    actions.dart             file pickers, playlist import/export, dialogs
+assets/
+  demo_retro.wav             built-in demo loop
+  fonts/                     Barlow Semi Condensed (OFL)
+```
+
+## Notes
+
+- `flutter_soloud` is pinned to **4.1.7**: 5.x compiles native code through Dart
+  build hooks (`hook/build.dart`), which fail on toolchains missing the
+  `gen_kernel_aot.dart.snapshot` artifact. 4.1.7 uses CocoaPods / CMake and works
+  everywhere. Its parametric EQ spaces 10 bands logarithmically between 30 Hz and
+  16 kHz and exposes per-band gain (linear 0–4, 1.0 = 0 dB); the preamp is applied
+  as master gain.
+- Android: `MainActivity` extends `AudioServiceActivity`; the manifest declares
+  the `AudioService` foreground service (type `mediaPlayback`) and
+  `MediaButtonReceiver` used by `audio_service`.
+- Android release builds shrink resources, which strips `audio_service_*`
+  notification icons because the plugin resolves them by name at runtime.
+  `android/app/src/main/res/raw/keep.xml` keeps them (`tools:keep`).
+- Android application id / namespace: `com.chen3feng.amplayer`. Release builds
+  are signed with `android/key.properties` when present and fall back to the
+  debug key otherwise.
+- `path_provider_foundation` is pinned to 2.5.1 via `dependency_overrides` to avoid
+  the `objective_c` native-asset hook, which fails on some Flutter toolchains.

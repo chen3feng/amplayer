@@ -1,0 +1,901 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_soloud/flutter_soloud.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../models/track.dart';
+import '../utils/metadata.dart';
+import 'spectrum_data.dart';
+
+enum LoopMode { off, all, one }
+
+class EqPreset {
+  final String name;
+  final List<double> bands;
+  final double preamp;
+  const EqPreset(this.name, this.bands, this.preamp);
+}
+
+const List<String> kEqBandLabels = [
+  '60',
+  '170',
+  '310',
+  '600',
+  '1K',
+  '3K',
+  '6K',
+  '12K',
+  '14K',
+  '16K',
+];
+
+const List<EqPreset> kEqPresets = [
+  EqPreset('Flat', [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], 0.0),
+  EqPreset('Rock', [5.0, 4.0, 3.0, 1.0, -1.0, -2.0, -1.0, 2.0, 3.0, 4.0], 0.0),
+  EqPreset('Pop', [-1.0, 2.0, 4.0, 4.0, 2.0, 0.0, -1.0, -1.0, 2.0, 2.0], 0.0),
+  EqPreset('Jazz', [4.0, 3.0, 1.0, 2.0, -2.0, -2.0, 0.0, 2.0, 3.0, 4.0], 0.0),
+  EqPreset('Classical', [4.0, 3.0, 2.0, 0.0, -1.0, -1.0, 0.0, 2.0, 3.0, 4.0], 0.0),
+  EqPreset('Dance', [6.0, 5.0, 2.0, 0.0, 0.0, -3.0, -4.0, -4.0, 1.0, 2.0], 0.0),
+  EqPreset('Bass Boost', [9.0, 8.0, 6.0, 4.0, 2.0, 0.0, 0.0, 0.0, 0.0, 0.0], 0.0),
+  EqPreset('Treble', [0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 3.0, 5.0, 7.0, 8.0], 0.0),
+  EqPreset('Vocal', [-2.0, -1.0, 0.0, 2.0, 4.0, 4.0, 3.0, 1.0, 0.0, -1.0], 0.0),
+  EqPreset('Techno', [5.0, 4.0, 1.0, -2.0, -1.0, 2.0, 5.0, 5.0, 4.0, 5.0], 0.0),
+  EqPreset('Full Bass', [8.0, 7.0, 6.0, 5.0, 3.0, 1.0, 0.0, 0.0, 0.0, 0.0], 0.0),
+  EqPreset('Full Treble', [-2.0, -1.0, 0.0, 1.0, 3.0, 5.0, 7.0, 8.0, 9.0, 9.0], 0.0),
+  EqPreset('Loudness', [6.0, 5.0, 0.0, -1.0, -2.0, -1.0, 2.0, 5.0, 7.0, 8.0], 0.0),
+];
+
+/// Owns playback state, playlist, equalizer settings and persistence.
+///
+/// Audio is rendered by [SoLoud]: the equalizer is a real 10-band parametric
+/// filter on the global chain and the spectrum visualizer consumes real FFT
+/// data from the mixer output.
+class PlayerController extends ChangeNotifier {
+  /// [bindAudio] is false only in widget tests / previews where the native
+  /// audio plugin is unavailable.
+  PlayerController(this._prefs, {bool bindAudio = true}) {
+    _load();
+    if (bindAudio) _bind();
+  }
+
+  final SharedPreferences _prefs;
+
+  final List<Track> playlist = [];
+  int currentIndex = -1;
+  bool playing = false;
+  Duration position = Duration.zero;
+  Duration duration = Duration.zero;
+  double volume = 0.8;
+  bool muted = false;
+  bool shuffle = false;
+  bool crossfade = false;
+  LoopMode repeat = LoopMode.off;
+
+  bool showEq = true;
+  bool showPlaylist = true;
+
+  bool eqEnabled = true;
+  bool eqAuto = false;
+  double preamp = 0;
+  List<double> eqBands = List<double>.filled(10, 0);
+  String eqPresetName = 'Flat';
+
+  String playlistName = 'PLAYLIST 001';
+  String filter = '';
+  final Set<int> selected = {};
+  String? lastError;
+
+  /// Real-time spectrum data fed by the audio engine's FFT output.
+  final SpectrumData spectrum = SpectrumData(barCount: 28);
+
+  // --- Audio engine state ----------------------------------------------------
+  SoLoud get _soloud => SoLoud.instance;
+  bool _engineReady = false;
+  bool _audioBound = false;
+  Future<bool>? _initFuture;
+  AudioSource? _source;
+  SoundHandle? _handle;
+  Timer? _posTimer;
+  StreamSubscription<StreamSoundEvent>? _soundSub;
+  AudioData? _audioData;
+  Timer? _visTimer;
+  bool _visInit = false;
+  bool _disposed = false;
+
+  bool _completed = false;
+  bool _hasSource = false;
+  Timer? _errorTimer;
+
+  bool get hasSource => _hasSource;
+
+  Track? get currentTrack =>
+      (currentIndex >= 0 && currentIndex < playlist.length)
+          ? playlist[currentIndex]
+          : null;
+
+  String get infoLine {
+    final t = currentTrack;
+    if (t == null) return '---KBPS  STEREO  --.-KHZ';
+    final br = t.bitrate ?? (t.isAsset ? 352 : 128);
+    final sr = t.sampleRate ?? (t.isAsset ? 22050 : 44100);
+    final ch = t.channels ?? (t.isAsset ? 1 : 2);
+    final khz = ((sr / 100.0).floor() / 10).toStringAsFixed(1);
+    return '${br}KBPS  ${ch == 1 ? 'MONO' : 'STEREO'}  ${khz}KHZ';
+  }
+
+  // ---------------------------------------------------------------------------
+  // Persistence / audio bindings
+  // ---------------------------------------------------------------------------
+
+  void _load() {
+    try {
+      final raw = _prefs.getString('playlist');
+      if (raw != null) {
+        final list = jsonDecode(raw) as List<dynamic>;
+        for (final e in list) {
+          playlist.add(Track.fromJson(e as Map<String, dynamic>));
+        }
+      }
+    } catch (_) {
+      // Corrupt playlist data: fall back to the demo track.
+    }
+    if (playlist.isEmpty) playlist.add(Track.demo());
+
+    currentIndex = (_prefs.getInt('currentIndex') ?? 0)
+        .clamp(0, playlist.length - 1);
+    volume = (_prefs.getDouble('volume') ?? 0.8).clamp(0.0, 1.0);
+    muted = _prefs.getBool('muted') ?? false;
+    shuffle = _prefs.getBool('shuffle') ?? false;
+    repeat = LoopMode.values[(_prefs.getInt('repeat') ?? 0)
+        .clamp(0, LoopMode.values.length - 1)];
+    eqEnabled = _prefs.getBool('eqEnabled') ?? true;
+    eqAuto = _prefs.getBool('eqAuto') ?? false;
+    preamp = _prefs.getDouble('preamp') ?? 0;
+    final bandsRaw = _prefs.getString('eqBands');
+    if (bandsRaw != null) {
+      try {
+        final l = (jsonDecode(bandsRaw) as List<dynamic>)
+            .map((e) => (e as num).toDouble())
+            .toList();
+        if (l.length == 10) eqBands = l;
+      } catch (_) {}
+    }
+    eqPresetName = _prefs.getString('eqPreset') ?? 'Flat';
+    showEq = _prefs.getBool('showEq') ?? true;
+    showPlaylist = _prefs.getBool('showPlaylist') ?? true;
+    playlistName = _prefs.getString('playlistName') ?? 'PLAYLIST 001';
+    if (currentIndex >= 0) selected.add(currentIndex);
+    duration = currentTrack?.duration ?? Duration.zero;
+  }
+
+  void _bind() {
+    _audioBound = true;
+    unawaited(_ensureEngine());
+  }
+
+  Future<bool> _ensureEngine() {
+    if (_engineReady) return Future.value(true);
+    return _initFuture ??= _doInit();
+  }
+
+  Future<bool> _doInit() async {
+    try {
+      if (!_soloud.isInitialized) {
+        // A 1024-sample buffer gives the FFT visualizer finer time resolution.
+        await _soloud.init(bufferSize: 1024);
+      }
+      _engineReady = true;
+      _applyVolume();
+      _applyEq();
+      _initVisualization();
+      return true;
+    } catch (e) {
+      debugPrint('Audio init error: $e');
+      _initFuture = null;
+      _engineReady = false;
+      return false;
+    }
+  }
+
+  void _initVisualization() {
+    if (_visInit || !_engineReady) return;
+    try {
+      _soloud.setVisualizationEnabled(true);
+      _soloud.setFftSmoothing(0.35);
+      _audioData = AudioData(GetSamplesKind.linear);
+      _visInit = true;
+      // Poll the mixer's FFT/wave texture at ~30 Hz while playing. The
+      // visualizer widget reads [spectrum] on its own ticker, so this does
+      // not rebuild the UI.
+      _visTimer = Timer.periodic(const Duration(milliseconds: 33), (_) {
+        if (!_engineReady || _disposed || !playing) return;
+        final data = _audioData;
+        if (data == null) return;
+        try {
+          data.updateSamples();
+          final samples = data.getAudioData(alwaysReturnData: false);
+          if (samples.length >= 512) {
+            // First 256 floats are FFT magnitudes, the next 256 the waveform.
+            final fft = Float32List.sublistView(samples, 0, 256);
+            spectrum.updateFromFft(fft);
+          }
+        } catch (_) {}
+      });
+    } catch (e) {
+      debugPrint('Visualization error: $e');
+    }
+  }
+
+  /// Pushes volume + preamp gain to the mixer.
+  void _applyVolume() {
+    if (!_engineReady) return;
+    final preampGain = pow(10, preamp / 20).toDouble();
+    final g = muted ? 0.0 : (volume * preampGain).clamp(0.0, 1.0).toDouble();
+    try {
+      _soloud.setGlobalVolume(g);
+    } catch (e) {
+      debugPrint('Volume error: $e');
+    }
+  }
+
+  /// Applies the 10-band parametric EQ to the global filter chain.
+  ///
+  /// SoLoud's parametric EQ spaces its bands logarithmically from 30 Hz to
+  /// 16 kHz; each band gain is a linear multiplier (1.0 = 0 dB, 0..4).
+  void _applyEq() {
+    if (!_engineReady) return;
+    try {
+      final eq = _soloud.filters.parametricEqFilter;
+      if (!eqEnabled) {
+        if (eq.isActive) eq.deactivate();
+        return;
+      }
+      if (!eq.isActive) {
+        eq.activate();
+        eq.wet.value = 1.0;
+        eq.numBands.value = eqBands.length.toDouble();
+      }
+      for (var i = 0; i < eqBands.length; i++) {
+        final linear = pow(10, eqBands[i] / 20).toDouble().clamp(0.0, 4.0);
+        eq.bandGain(i).value = linear;
+      }
+    } catch (e) {
+      debugPrint('EQ error: $e');
+    }
+  }
+
+  Future<void> _stopVoice() async {
+    _stopPosTimer();
+    _soundSub?.cancel();
+    _soundSub = null;
+    final h = _handle;
+    _handle = null;
+    final s = _source;
+    _source = null;
+    if (!_engineReady || !_soloud.isInitialized) return;
+    if (h != null && _soloud.getIsValidVoiceHandle(h)) {
+      try {
+        await _soloud.stop(h);
+      } catch (_) {}
+    }
+    if (s != null && _soloud.isValidAudioSource(s)) {
+      try {
+        await _soloud.disposeSource(s);
+      } catch (_) {}
+    }
+  }
+
+  void _startPosTimer() {
+    _posTimer?.cancel();
+    _posTimer = Timer.periodic(const Duration(milliseconds: 200), (_) {
+      final h = _handle;
+      if (h == null || !_engineReady || _disposed) return;
+      try {
+        if (!_soloud.getIsValidVoiceHandle(h)) return;
+        final p = _soloud.getPosition(h);
+        if (p != position) {
+          position = p;
+          notifyListeners();
+        }
+      } catch (_) {}
+    });
+  }
+
+  void _stopPosTimer() {
+    _posTimer?.cancel();
+    _posTimer = null;
+  }
+
+  Future<void> _handleComplete() async {
+    if (_completed || _disposed) return;
+    _completed = true;
+    _stopPosTimer();
+    _handle = null;
+    if (repeat == LoopMode.one) {
+      await playIndex(currentIndex);
+      return;
+    }
+    final nextIdx = _nextIndex(auto: true);
+    if (nextIdx != null) {
+      await playIndex(nextIdx);
+    } else {
+      playing = false;
+      position = Duration.zero;
+      spectrum.reset();
+      notifyListeners();
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Transport
+  // ---------------------------------------------------------------------------
+
+  Future<void> playIndex(int index) async {
+    if (index < 0 || index >= playlist.length) return;
+    currentIndex = index;
+    selected
+      ..clear()
+      ..add(index);
+    _completed = false;
+    _clearError();
+    final track = playlist[index];
+    if (!_audioBound) {
+      // Widget tests / previews run without the native audio engine.
+      _hasSource = true;
+      playing = true;
+      position = Duration.zero;
+      duration = track.duration ?? duration;
+      _savePlaylist();
+      notifyListeners();
+      return;
+    }
+    final ok = await _ensureEngine();
+    if (_disposed) return;
+    if (!ok) {
+      playing = false;
+      _hasSource = false;
+      _setError('Audio engine unavailable');
+      _savePlaylist();
+      notifyListeners();
+      return;
+    }
+    try {
+      await _stopVoice();
+      final source = track.isAsset
+          ? await _soloud.loadAsset(track.path)
+          : await _soloud.loadFile(track.path);
+      if (_disposed) {
+        try {
+          await _soloud.disposeSource(source);
+        } catch (_) {}
+        return;
+      }
+      _source = source;
+      _soundSub = source.soundEvents.listen((e) {
+        if (e.event == SoundEventType.handleIsNoMoreValid &&
+            e.handle == _handle) {
+          _handle = null;
+          unawaited(_handleComplete());
+        }
+      });
+      final handle = _soloud.play(source);
+      _handle = handle;
+      _hasSource = true;
+      playing = true;
+      position = Duration.zero;
+      spectrum.reset();
+      final len = _soloud.getLength(source);
+      if (len > Duration.zero) {
+        duration = len;
+        if (track.duration != len) {
+          track.duration = len;
+          _savePlaylist();
+        }
+      } else {
+        duration = track.duration ?? Duration.zero;
+      }
+      _applyVolume();
+      _startPosTimer();
+    } catch (e) {
+      debugPrint('Playback error: $e');
+      playing = false;
+      _hasSource = false;
+      _handle = null;
+      _setError('Cannot play: ${track.displayTitle}');
+    }
+    _savePlaylist();
+    notifyListeners();
+  }
+
+  Future<void> playOrResume() async {
+    if (currentIndex < 0 || currentIndex >= playlist.length) {
+      if (playlist.isNotEmpty) await playIndex(0);
+      return;
+    }
+    if (playing) return;
+    final h = _handle;
+    if (!_hasSource || h == null) {
+      await playIndex(currentIndex);
+      return;
+    }
+    final ok = await _ensureEngine();
+    if (!ok) {
+      await playIndex(currentIndex);
+      return;
+    }
+    try {
+      if (_completed || !_soloud.getIsValidVoiceHandle(h)) {
+        await playIndex(currentIndex);
+        return;
+      }
+      _soloud.setPause(h, false);
+      playing = true;
+      _startPosTimer();
+    } catch (_) {
+      await playIndex(currentIndex);
+    }
+    notifyListeners();
+  }
+
+  Future<void> pause() async {
+    final h = _handle;
+    if (h != null && _engineReady) {
+      try {
+        if (_soloud.getIsValidVoiceHandle(h)) _soloud.setPause(h, true);
+      } catch (_) {}
+    }
+    playing = false;
+    spectrum.reset();
+    notifyListeners();
+  }
+
+  Future<void> togglePlay() async {
+    if (playing) {
+      await pause();
+    } else {
+      await playOrResume();
+    }
+  }
+
+  Future<void> stop() async {
+    await _stopVoice();
+    playing = false;
+    _completed = false;
+    _hasSource = false;
+    position = Duration.zero;
+    duration = currentTrack?.duration ?? Duration.zero;
+    spectrum.reset();
+    notifyListeners();
+  }
+
+  int? _nextIndex({bool auto = false}) {
+    if (playlist.isEmpty) return null;
+    if (shuffle && playlist.length > 1) {
+      final rnd = Random();
+      var r = rnd.nextInt(playlist.length);
+      if (r == currentIndex) r = (r + 1) % playlist.length;
+      return r;
+    }
+    if (currentIndex + 1 < playlist.length) return currentIndex + 1;
+    if (repeat == LoopMode.all) return 0;
+    if (!auto) return 0; // Manual "next" wraps around.
+    return null;
+  }
+
+  Future<void> next() async {
+    final i = _nextIndex();
+    if (i != null) await playIndex(i);
+  }
+
+  Future<void> previous() async {
+    if (playlist.isEmpty) return;
+    if (position.inSeconds > 3 && _hasSource) {
+      await seek(Duration.zero);
+      return;
+    }
+    int i;
+    if (shuffle && playlist.length > 1) {
+      i = Random().nextInt(playlist.length);
+      if (i == currentIndex) i = (i + 1) % playlist.length;
+    } else {
+      i = currentIndex <= 0 ? playlist.length - 1 : currentIndex - 1;
+    }
+    await playIndex(i);
+  }
+
+  Future<void> seek(Duration d) async {
+    if (!_hasSource) return;
+    final maxMs = max(0, duration.inMilliseconds);
+    final clamped =
+        Duration(milliseconds: d.inMilliseconds.clamp(0, maxMs).toInt());
+    position = clamped;
+    notifyListeners();
+    final h = _handle;
+    if (h != null && _engineReady && _soloud.getIsValidVoiceHandle(h)) {
+      try {
+        _soloud.seek(h, clamped);
+      } catch (_) {}
+    }
+  }
+
+  Future<void> seekFraction(double f) async {
+    if (duration.inMilliseconds <= 0) return;
+    final ms = (duration.inMilliseconds * f.clamp(0.0, 1.0)).round();
+    await seek(Duration(milliseconds: ms));
+  }
+
+  void setVolume(double v) {
+    volume = v.clamp(0.0, 1.0);
+    if (volume > 0 && muted) {
+      muted = false;
+      _prefs.setBool('muted', muted);
+    }
+    _prefs.setDouble('volume', volume);
+    _applyVolume();
+    notifyListeners();
+  }
+
+  void toggleMute() {
+    muted = !muted;
+    _prefs.setBool('muted', muted);
+    _applyVolume();
+    notifyListeners();
+  }
+
+  void toggleShuffle() {
+    shuffle = !shuffle;
+    _prefs.setBool('shuffle', shuffle);
+    notifyListeners();
+  }
+
+  void cycleRepeat() {
+    repeat = LoopMode.values[(repeat.index + 1) % LoopMode.values.length];
+    _prefs.setInt('repeat', repeat.index);
+    notifyListeners();
+  }
+
+  void toggleCrossfade() {
+    crossfade = !crossfade;
+    notifyListeners();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Window visibility
+  // ---------------------------------------------------------------------------
+
+  void toggleEqWindow() {
+    showEq = !showEq;
+    _prefs.setBool('showEq', showEq);
+    notifyListeners();
+  }
+
+  void togglePlaylistWindow() {
+    showPlaylist = !showPlaylist;
+    _prefs.setBool('showPlaylist', showPlaylist);
+    notifyListeners();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Playlist
+  // ---------------------------------------------------------------------------
+
+  List<int> get visibleIndices {
+    final q = filter.trim().toLowerCase();
+    if (q.isEmpty) return List<int>.generate(playlist.length, (i) => i);
+    return [
+      for (var i = 0; i < playlist.length; i++)
+        if ('${playlist[i].displayTitle} ${playlist[i].path} ${playlist[i].album ?? ''}'
+            .toLowerCase()
+            .contains(q))
+          i,
+    ];
+  }
+
+  void setFilter(String value) {
+    filter = value;
+    notifyListeners();
+  }
+
+  void clearFilterAndSelection() {
+    filter = '';
+    selected.clear();
+    if (currentIndex >= 0 && currentIndex < playlist.length) {
+      selected.add(currentIndex);
+    }
+    notifyListeners();
+  }
+
+  /// Adds files synchronously (so playback can start immediately) and probes
+  /// tags/duration in the background, updating tracks as results arrive.
+  void addFiles(List<String> paths) {
+    if (paths.isEmpty) return;
+    final wasEmpty = playlist.isEmpty;
+    final added = <Track>[];
+    for (final path in paths) {
+      if (playlist.any((t) => !t.isAsset && t.path == path)) continue;
+      final t = Track.fromPath(path);
+      playlist.add(t);
+      added.add(t);
+    }
+    if (wasEmpty && playlist.isNotEmpty) {
+      currentIndex = 0;
+      selected
+        ..clear()
+        ..add(0);
+    }
+    if (added.isNotEmpty) {
+      _savePlaylist();
+      notifyListeners();
+      unawaited(_probeMetadata(added));
+    }
+  }
+
+  Future<void> _probeMetadata(List<Track> tracks) async {
+    const batch = 4;
+    for (var i = 0; i < tracks.length; i += batch) {
+      final chunk = tracks.sublist(i, min(i + batch, tracks.length));
+      final results =
+          await Future.wait(chunk.map((t) => probeTrackMetadata(t.path)));
+      if (_disposed) return;
+      var changed = false;
+      for (var j = 0; j < chunk.length; j++) {
+        final meta = results[j];
+        if (meta == null) continue;
+        final t = chunk[j];
+        if (!playlist.contains(t)) continue;
+        final wasCurrent = identical(currentTrack, t);
+        t.applyMetadata(meta);
+        if (wasCurrent) {
+          if (meta.duration != null && meta.duration! > duration) {
+            duration = meta.duration!;
+          }
+        }
+        changed = true;
+      }
+      if (changed) {
+        _savePlaylist();
+        notifyListeners();
+      }
+    }
+  }
+
+  void toggleSelect(int index) {
+    if (index < 0 || index >= playlist.length) return;
+    if (!selected.remove(index)) selected.add(index);
+    notifyListeners();
+  }
+
+  /// Moves a playlist entry to [newIndex] (final index, as given by
+  /// [ReorderableListView.onReorderItem]).
+  void reorder(int oldIndex, int newIndex) {
+    if (oldIndex < 0 || oldIndex >= playlist.length) return;
+    newIndex = newIndex.clamp(0, playlist.length - 1);
+    if (newIndex == oldIndex) return;
+    final current = currentTrack;
+    final selectedTracks = [
+      for (final i in selected)
+        if (i >= 0 && i < playlist.length) playlist[i],
+    ];
+    final moved = playlist.removeAt(oldIndex);
+    playlist.insert(newIndex, moved);
+    currentIndex = current == null ? -1 : playlist.indexOf(current);
+    selected
+      ..clear()
+      ..addAll([
+        for (final t in selectedTracks)
+          if (playlist.contains(t)) playlist.indexOf(t),
+      ]);
+    _savePlaylist();
+    notifyListeners();
+  }
+
+  void removeSelected() {
+    if (selected.isEmpty || playlist.isEmpty) return;
+    final current = currentTrack;
+    final removingCurrent =
+        currentIndex >= 0 && selected.contains(currentIndex);
+    final indices = selected.toList()..sort((a, b) => b.compareTo(a));
+    for (final i in indices) {
+      if (i >= 0 && i < playlist.length) playlist.removeAt(i);
+    }
+    selected.clear();
+
+    if (playlist.isEmpty) {
+      currentIndex = -1;
+      _resetPlayback();
+    } else if (removingCurrent) {
+      final newIndex = currentIndex.clamp(0, playlist.length - 1);
+      currentIndex = newIndex;
+      selected.add(newIndex);
+      playIndex(newIndex);
+    } else {
+      final idx = current == null ? -1 : playlist.indexOf(current);
+      currentIndex = idx;
+      if (currentIndex >= 0) selected.add(currentIndex);
+    }
+    _savePlaylist();
+    notifyListeners();
+  }
+
+  void toggleSelectAll() {
+    final vis = visibleIndices;
+    if (vis.isEmpty) return;
+    final allSelected = vis.every(selected.contains);
+    if (allSelected) {
+      selected.removeAll(vis);
+    } else {
+      selected.addAll(vis);
+    }
+    notifyListeners();
+  }
+
+  void sortBy(String key) {
+    if (playlist.length < 2) return;
+    final current = currentTrack;
+    int cmp(Track a, Track b) {
+      switch (key) {
+        case 'artist':
+          return a.artist.toLowerCase().compareTo(b.artist.toLowerCase());
+        case 'album':
+          return (a.album ?? '').toLowerCase().compareTo(
+              (b.album ?? '').toLowerCase());
+        case 'duration':
+          return (a.duration?.inMilliseconds ?? 1 << 60)
+              .compareTo(b.duration?.inMilliseconds ?? 1 << 60);
+        case 'title':
+        default:
+          return a.displayTitle
+              .toLowerCase()
+              .compareTo(b.displayTitle.toLowerCase());
+      }
+    }
+
+    playlist.sort(cmp);
+    currentIndex = current == null ? -1 : playlist.indexOf(current);
+    selected
+      ..clear()
+      ..addAll([if (currentIndex >= 0) currentIndex]);
+    _savePlaylist();
+    notifyListeners();
+  }
+
+  void shufflePlaylist() {
+    if (playlist.length < 2) return;
+    final current = currentTrack;
+    playlist.shuffle(Random());
+    currentIndex = current == null ? -1 : playlist.indexOf(current);
+    selected
+      ..clear()
+      ..addAll([if (currentIndex >= 0) currentIndex]);
+    _savePlaylist();
+    notifyListeners();
+  }
+
+  void clearPlaylist() {
+    playlist.clear();
+    currentIndex = -1;
+    selected.clear();
+    filter = '';
+    _resetPlayback();
+    _savePlaylist();
+    notifyListeners();
+  }
+
+  void _resetPlayback() {
+    playing = false;
+    position = Duration.zero;
+    duration = Duration.zero;
+    _hasSource = false;
+    _completed = false;
+    spectrum.reset();
+    unawaited(_stopVoice());
+  }
+
+  // ---------------------------------------------------------------------------
+  // Equalizer (real 10-band parametric EQ via SoLoud)
+  // ---------------------------------------------------------------------------
+
+  void toggleEqEnabled() {
+    eqEnabled = !eqEnabled;
+    _saveEq();
+    _applyEq();
+    notifyListeners();
+  }
+
+  void toggleEqAuto() {
+    eqAuto = !eqAuto;
+    if (eqAuto) {
+      _applyAutoPreamp();
+      _applyVolume();
+    }
+    _saveEq();
+    notifyListeners();
+  }
+
+  void _applyAutoPreamp() {
+    final maxBoost = eqBands.fold<double>(0, max);
+    preamp = (-maxBoost).clamp(-20.0, 0.0);
+  }
+
+  void setBand(int i, double value) {
+    if (i < 0 || i >= eqBands.length) return;
+    eqBands[i] = value.clamp(-20.0, 20.0);
+    eqPresetName = 'Custom';
+    if (eqAuto) {
+      _applyAutoPreamp();
+      _applyVolume();
+    }
+    _saveEq();
+    _applyEq();
+    notifyListeners();
+  }
+
+  void setPreamp(double value) {
+    preamp = value.clamp(-20.0, 20.0);
+    eqPresetName = 'Custom';
+    _saveEq();
+    _applyVolume();
+    notifyListeners();
+  }
+
+  void applyPreset(String name) {
+    final preset = kEqPresets
+        .firstWhere((e) => e.name == name, orElse: () => kEqPresets.first);
+    eqBands = List<double>.from(preset.bands);
+    preamp = preset.preamp;
+    if (eqAuto) _applyAutoPreamp();
+    eqPresetName = preset.name;
+    _saveEq();
+    _applyEq();
+    _applyVolume();
+    notifyListeners();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Helpers
+  // ---------------------------------------------------------------------------
+
+  void _savePlaylist() {
+    _prefs.setString(
+        'playlist', jsonEncode(playlist.map((t) => t.toJson()).toList()));
+    _prefs.setInt('currentIndex', currentIndex);
+  }
+
+  void _saveEq() {
+    _prefs.setDouble('preamp', preamp);
+    _prefs.setString('eqBands', jsonEncode(eqBands));
+    _prefs.setString('eqPreset', eqPresetName);
+    _prefs.setBool('eqEnabled', eqEnabled);
+    _prefs.setBool('eqAuto', eqAuto);
+  }
+
+  void _setError(String msg) {
+    lastError = msg;
+    _errorTimer?.cancel();
+    _errorTimer = Timer(const Duration(seconds: 4), () {
+      lastError = null;
+      if (!_disposed) notifyListeners();
+    });
+  }
+
+  void _clearError() {
+    _errorTimer?.cancel();
+    lastError = null;
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _errorTimer?.cancel();
+    _stopPosTimer();
+    _soundSub?.cancel();
+    _visTimer?.cancel();
+    _audioData?.dispose();
+    _audioData = null;
+    if (_engineReady) unawaited(_stopVoice());
+    super.dispose();
+  }
+}

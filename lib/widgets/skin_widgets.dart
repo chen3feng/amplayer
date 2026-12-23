@@ -1,0 +1,823 @@
+import 'package:flutter/material.dart';
+
+import '../skin.dart';
+import 'skin_icons.dart';
+
+/// Raised, beveled button with press feedback.
+class SkinButton extends StatefulWidget {
+  final VoidCallback? onTap;
+  final Widget? child;
+  final double? width;
+  final double? height;
+  final EdgeInsetsGeometry padding;
+  final bool active;
+  final String? tooltip;
+
+  const SkinButton({
+    super.key,
+    this.onTap,
+    this.child,
+    this.width,
+    this.height,
+    this.padding = EdgeInsets.zero,
+    this.active = false,
+    this.tooltip,
+  });
+
+  @override
+  State<SkinButton> createState() => _SkinButtonState();
+}
+
+class _SkinButtonState extends State<SkinButton> {
+  bool _down = false;
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final pressed = _down || widget.active;
+    final surface = Container(
+      width: widget.width,
+      height: widget.height,
+      padding: widget.padding,
+      alignment: Alignment.center,
+      decoration: raisedDecoration(pressed: pressed),
+      foregroundDecoration: _hover && !pressed && widget.onTap != null
+          ? BoxDecoration(
+              borderRadius: BorderRadius.circular(3),
+              color: const Color(0x14FFFFFF),
+            )
+          : null,
+      child: widget.child == null
+          ? null
+          : FittedBox(fit: BoxFit.scaleDown, child: widget.child),
+    );
+
+    // Without an onTap (e.g. a SkinButton used as the child of a
+    // PopupMenuButton) do not install a tap recognizer, otherwise it would
+    // win the gesture arena and swallow the parent's tap.
+    Widget box = widget.onTap == null
+        ? surface
+        : MouseRegion(
+            cursor: SystemMouseCursors.click,
+            onEnter: (_) => setState(() => _hover = true),
+            onExit: (_) => setState(() => _hover = false),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapDown: (_) => setState(() => _down = true),
+              onTapUp: (_) {
+                setState(() => _down = false);
+                widget.onTap!.call();
+              },
+              onTapCancel: () => setState(() => _down = false),
+              child: surface,
+            ),
+          );
+
+    if (widget.tooltip != null && widget.tooltip!.isNotEmpty) {
+      box = Tooltip(
+        message: widget.tooltip!,
+        waitDuration: const Duration(milliseconds: 450),
+        child: box,
+      );
+    }
+    return box;
+  }
+}
+
+/// Small green status LED.
+class GreenLed extends StatelessWidget {
+  final bool on;
+  final double size;
+
+  const GreenLed({super.key, required this.on, this.size = 10});
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 160),
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(size * 0.24),
+        color: on ? Skin.green : Skin.greenDim,
+        border: Border.all(
+          color: on ? const Color(0xFF2C8A1D) : const Color(0xFF0B1D09),
+          width: 1,
+        ),
+        boxShadow: on
+            ? [
+                BoxShadow(
+                  color: Skin.green.withValues(alpha: 0.8),
+                  blurRadius: size * 0.7,
+                  spreadRadius: 0.5,
+                ),
+              ]
+            : null,
+      ),
+    );
+  }
+}
+
+/// Title bar with a dark plaque, gold rules and window buttons.
+class TitleBar extends StatelessWidget {
+  final String title;
+  final List<Widget> leading;
+  final List<Widget> trailing;
+
+  const TitleBar({
+    super.key,
+    required this.title,
+    this.leading = const [],
+    this.trailing = const [],
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 32,
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFFF0F2F5), Color(0xFFC7CBD1)],
+        ),
+        border: Border(
+          top: BorderSide(color: Skin.panelHi, width: 1.5),
+          left: BorderSide(color: Skin.panelHi, width: 1.5),
+          right: BorderSide(color: Skin.panelLo, width: 1.5),
+          bottom: BorderSide(color: Skin.panelLo, width: 1.5),
+        ),
+      ),
+      child: Row(
+        children: [
+          const SizedBox(width: 2),
+          ...leading,
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+              child: Container(
+                height: 24,
+                decoration: BoxDecoration(
+                  gradient: Skin.titleGradient,
+                  borderRadius: BorderRadius.circular(2),
+                  border: Border.all(color: const Color(0xFF0A0B0D), width: 1),
+                ),
+                child: Row(
+                  children: [
+                    const SizedBox(width: 10),
+                    Expanded(child: _goldRule(toRight: true)),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      child: Text(
+                        title,
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.clip,
+                        style: SkinText.title(15),
+                      ),
+                    ),
+                    Expanded(child: _goldRule(toRight: false)),
+                    const SizedBox(width: 10),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          ...trailing,
+          const SizedBox(width: 2),
+        ],
+      ),
+    );
+  }
+}
+
+Widget _goldRule({required bool toRight}) {
+  return Container(
+    height: 3,
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(1.5),
+      gradient: LinearGradient(
+        colors: toRight
+            ? const [Color(0xFF4A3A0C), Skin.gold, Skin.goldBright]
+            : const [Skin.goldBright, Skin.gold, Color(0xFF4A3A0C)],
+      ),
+    ),
+  );
+}
+
+/// Standard 26x26 title-bar icon button.
+Widget titleButton(
+  SkinIconType icon,
+  VoidCallback? onTap, {
+  String? tooltip,
+  Color? color,
+}) {
+  return Padding(
+    padding: const EdgeInsets.only(right: 2),
+    child: SkinButton(
+      width: 26,
+      height: 26,
+      onTap: onTap,
+      tooltip: tooltip,
+      child: SkinIcon(icon, size: 14, color: color ?? Skin.textDark),
+    ),
+  );
+}
+
+/// Outer window chrome shared by all three Winamp3 panels.
+class WinampWindow extends StatelessWidget {
+  final String title;
+  final Widget child;
+  final List<Widget> leading;
+  final List<Widget> trailing;
+  final bool showGrip;
+
+  const WinampWindow({
+    super.key,
+    required this.title,
+    required this.child,
+    this.leading = const [],
+    this.trailing = const [],
+    this.showGrip = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 550,
+      decoration: BoxDecoration(
+        gradient: Skin.windowGradient,
+        border: Border.all(color: Skin.windowEdge, width: 2),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x99000000),
+            blurRadius: 12,
+            offset: Offset(0, 5),
+          ),
+        ],
+      ),
+      padding: const EdgeInsets.all(4),
+      child: Stack(
+        children: [
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TitleBar(title: title, leading: leading, trailing: trailing),
+              child,
+            ],
+          ),
+          if (showGrip)
+            const Positioned(
+              right: 2,
+              bottom: 2,
+              child: IgnorePointer(
+                child: SkinIcon(
+                  SkinIconType.grip,
+                  size: 16,
+                  color: Color(0x9943474E),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Builds a skinned popup menu anchored to [child].
+PopupMenuButton<String> skinMenu({
+  required Widget child,
+  required List<PopupMenuEntry<String>> Function(BuildContext) itemBuilder,
+  required ValueChanged<String> onSelected,
+  String tooltip = '',
+}) {
+  return PopupMenuButton<String>(
+    tooltip: tooltip,
+    padding: EdgeInsets.zero,
+    position: PopupMenuPosition.under,
+    color: const Color(0xFF23262B),
+    surfaceTintColor: Colors.transparent,
+    elevation: 8,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(3),
+      side: const BorderSide(color: Color(0xFF6A6F78)),
+    ),
+    itemBuilder: itemBuilder,
+    onSelected: onSelected,
+    child: child,
+  );
+}
+
+PopupMenuItem<String> skinMenuItem(
+  String value,
+  String label, {
+  bool checked = false,
+  bool enabled = true,
+}) {
+  return PopupMenuItem<String>(
+    value: value,
+    height: 34,
+    enabled: enabled,
+    padding: const EdgeInsets.symmetric(horizontal: 12),
+    child: Row(
+      children: [
+        SizedBox(
+          width: 20,
+          child: checked
+              ? const Text(
+                  '•',
+                  style: TextStyle(color: Skin.gold, fontSize: 18, height: 1.0),
+                )
+              : null,
+        ),
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontFamily: 'BarlowSemiCondensed',
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              color: enabled ? Skin.textLight : Skin.textDim,
+              height: 1.1,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Horizontal seek slider with a chunky metallic thumb.
+class SeekBar extends StatefulWidget {
+  final double value;
+  final ValueChanged<double> onChangeEnd;
+  final bool enabled;
+
+  const SeekBar({
+    super.key,
+    required this.value,
+    required this.onChangeEnd,
+    this.enabled = true,
+  });
+
+  @override
+  State<SeekBar> createState() => _SeekBarState();
+}
+
+class _SeekBarState extends State<SeekBar> {
+  double? _drag;
+  double _width = 0;
+
+  void _update(Offset local) {
+    if (_width <= 0) return;
+    const knobW = 30.0;
+    final f = ((local.dx - knobW / 2) / (_width - knobW)).clamp(0.0, 1.0);
+    setState(() => _drag = f);
+  }
+
+  void _commit() {
+    final f = _drag;
+    if (f == null) return;
+    setState(() => _drag = null);
+    widget.onChangeEnd(f);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final display = (_drag ?? widget.value).clamp(0.0, 1.0);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        _width = constraints.maxWidth;
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: (d) {
+            if (!widget.enabled) return;
+            _update(d.localPosition);
+            _commit();
+          },
+          onHorizontalDragStart: (d) {
+            if (widget.enabled) _update(d.localPosition);
+          },
+          onHorizontalDragUpdate: (d) {
+            if (widget.enabled) _update(d.localPosition);
+          },
+          onHorizontalDragEnd: (_) => _commit(),
+          onHorizontalDragCancel: _commit,
+          child: SizedBox(
+            height: 22,
+            child: CustomPaint(
+              painter: _SeekBarPainter(display, enabled: widget.enabled),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _SeekBarPainter extends CustomPainter {
+  final double value;
+  final bool enabled;
+
+  _SeekBarPainter(this.value, {required this.enabled});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cy = size.height / 2;
+    final w = size.width;
+
+    // Groove
+    final grooveRect = Rect.fromLTWH(0, cy - 4, w, 8);
+    final grooveRRect = RRect.fromRectAndRadius(grooveRect, const Radius.circular(2));
+    canvas.drawRRect(
+      grooveRRect,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF33363B), Color(0xFF555A62), Color(0xFF464A51)],
+        ).createShader(grooveRect),
+    );
+    canvas.drawRRect(
+      grooveRRect,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1
+        ..color = const Color(0xFF26292D),
+    );
+    canvas.drawLine(
+      Offset(2, cy + 4.6),
+      Offset(w - 2, cy + 4.6),
+      Paint()
+        ..color = const Color(0xCCF3F5F7)
+        ..strokeWidth = 1.2,
+    );
+
+    // Thumb
+    const knobW = 30.0;
+    const knobH = 22.0;
+    final kx = value * (w - knobW);
+    final knobRect = Rect.fromLTWH(kx, cy - knobH / 2, knobW, knobH);
+    final knobRRect =
+        RRect.fromRectAndRadius(knobRect, const Radius.circular(3));
+
+    canvas.drawRRect(
+      knobRRect.shift(const Offset(0, 1.5)),
+      Paint()
+        ..color = const Color(0x77000000)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5),
+    );
+    canvas.drawRRect(
+      knobRRect,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: enabled
+              ? const [
+                  Color(0xFFF6F7F9),
+                  Color(0xFFD4D8DD),
+                  Color(0xFFB2B7BE),
+                ]
+              : const [Color(0xFFD9DCE0), Color(0xFFB8BCC2), Color(0xFF9EA3AA)],
+          stops: const [0.0, 0.5, 1.0],
+        ).createShader(knobRect),
+    );
+    canvas.drawRRect(
+      knobRRect,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2
+        ..color = const Color(0xFF4B4F57),
+    );
+    // Thumb grip line
+    final gripPaint = Paint()
+      ..color = const Color(0xFF545961)
+      ..strokeWidth = 2.4
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(
+      Offset(kx + 6, cy),
+      Offset(kx + knobW - 6, cy),
+      gripPaint,
+    );
+    canvas.drawLine(
+      Offset(kx + 7, cy + 2.6),
+      Offset(kx + knobW - 7, cy + 2.6),
+      Paint()
+        ..color = const Color(0xCCFFFFFF)
+        ..strokeWidth = 1,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _SeekBarPainter old) =>
+      old.value != value || old.enabled != enabled;
+}
+
+/// Vertical equalizer fader.
+class VerticalSlider extends StatefulWidget {
+  final double value;
+  final double min;
+  final double max;
+  final ValueChanged<double> onChanged;
+  final bool enabled;
+
+  const VerticalSlider({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.min = -20,
+    this.max = 20,
+    this.enabled = true,
+  });
+
+  @override
+  State<VerticalSlider> createState() => _VerticalSliderState();
+}
+
+class _VerticalSliderState extends State<VerticalSlider> {
+  double _height = 0;
+
+  void _update(double dy) {
+    if (_height <= 0) return;
+    const knobH = 18.0;
+    final t = (1 - ((dy - knobH / 2) / (_height - knobH))).clamp(0.0, 1.0);
+    widget.onChanged(widget.min + t * (widget.max - widget.min));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = ((widget.value - widget.min) / (widget.max - widget.min))
+        .clamp(0.0, 1.0);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        _height = constraints.maxHeight;
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: (d) {
+            if (widget.enabled) _update(d.localPosition.dy);
+          },
+          onVerticalDragStart: (d) {
+            if (widget.enabled) _update(d.localPosition.dy);
+          },
+          onVerticalDragUpdate: (d) {
+            if (widget.enabled) _update(d.localPosition.dy);
+          },
+          child: SizedBox(
+            width: constraints.maxWidth,
+            height: constraints.maxHeight,
+            child: CustomPaint(
+              painter: _VSliderPainter(t: t, enabled: widget.enabled),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _VSliderPainter extends CustomPainter {
+  final double t;
+  final bool enabled;
+
+  _VSliderPainter({required this.t, required this.enabled});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cx = size.width / 2;
+    final h = size.height;
+
+    // Recessed groove
+    final grooveRect = Rect.fromLTWH(cx - 4, 4, 8, h - 8);
+    final grooveRRect =
+        RRect.fromRectAndRadius(grooveRect, const Radius.circular(4));
+    canvas.drawRRect(
+      grooveRRect,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+          colors: [
+            Color(0xFF26292D),
+            Color(0xFF4E525A),
+            Color(0xFF3B3E44),
+            Color(0xFF5A5F67),
+          ],
+          stops: [0.0, 0.45, 0.75, 1.0],
+        ).createShader(grooveRect),
+    );
+    canvas.drawRRect(
+      grooveRRect,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1
+        ..color = const Color(0xFF23262A),
+    );
+    // Right-side highlight next to the groove
+    canvas.drawLine(
+      Offset(cx + 6.2, 6),
+      Offset(cx + 6.2, h - 6),
+      Paint()
+        ..color = const Color(0xCCF4F6F8)
+        ..strokeWidth = 1.2,
+    );
+
+    // Thumb
+    const knobW = 32.0;
+    const knobH = 18.0;
+    final ky = (1 - t) * (h - knobH);
+    final knobRect = Rect.fromLTWH(cx - knobW / 2, ky, knobW, knobH);
+    final knobRRect =
+        RRect.fromRectAndRadius(knobRect, const Radius.circular(3));
+
+    canvas.drawRRect(
+      knobRRect.shift(const Offset(0, 1.5)),
+      Paint()
+        ..color = const Color(0x77000000)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5),
+    );
+    canvas.drawRRect(
+      knobRRect,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: enabled
+              ? const [
+                  Color(0xFFF7F8FA),
+                  Color(0xFFD6DADF),
+                  Color(0xFFB0B5BC),
+                ]
+              : const [Color(0xFFDADDE1), Color(0xFFB9BDC3), Color(0xFF9DA2A9)],
+          stops: const [0.0, 0.5, 1.0],
+        ).createShader(knobRect),
+    );
+    canvas.drawRRect(
+      knobRRect,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2
+        ..color = const Color(0xFF4B4F57),
+    );
+
+    // Center groove line on the thumb
+    final midY = ky + knobH / 2;
+    canvas.drawLine(
+      Offset(cx - knobW / 2 + 5, midY),
+      Offset(cx + knobW / 2 - 5, midY),
+      Paint()
+        ..color = const Color(0xFF50555D)
+        ..strokeWidth = 2.4
+        ..strokeCap = StrokeCap.round,
+    );
+    canvas.drawLine(
+      Offset(cx - knobW / 2 + 6, midY + 2.6),
+      Offset(cx + knobW / 2 - 6, midY + 2.6),
+      Paint()
+        ..color = const Color(0xCCFFFFFF)
+        ..strokeWidth = 1,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _VSliderPainter old) =>
+      old.t != t || old.enabled != enabled;
+}
+
+/// Compact horizontal volume slider for the main window.
+class VolumeSlider extends StatefulWidget {
+  final double value;
+  final ValueChanged<double> onChanged;
+  final bool muted;
+  final bool enabled;
+
+  const VolumeSlider({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.muted = false,
+    this.enabled = true,
+  });
+
+  @override
+  State<VolumeSlider> createState() => _VolumeSliderState();
+}
+
+class _VolumeSliderState extends State<VolumeSlider> {
+  double _width = 0;
+
+  void _update(Offset local) {
+    if (_width <= 0 || !widget.enabled) return;
+    const knobW = 12.0;
+    final f = ((local.dx - knobW / 2) / (_width - knobW)).clamp(0.0, 1.0);
+    widget.onChanged(f.toDouble());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final v = widget.muted ? 0.0 : widget.value.clamp(0.0, 1.0).toDouble();
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        _width = constraints.maxWidth;
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: (d) => _update(d.localPosition),
+          onHorizontalDragStart: (d) => _update(d.localPosition),
+          onHorizontalDragUpdate: (d) => _update(d.localPosition),
+          child: SizedBox(
+            height: 22,
+            child: CustomPaint(
+              painter: _VolumeSliderPainter(v, muted: widget.muted),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _VolumeSliderPainter extends CustomPainter {
+  final double value;
+  final bool muted;
+
+  _VolumeSliderPainter(this.value, {required this.muted});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cy = size.height / 2;
+    final w = size.width;
+    const knobW = 12.0;
+    const knobH = 16.0;
+
+    // Recessed groove
+    final groove = Rect.fromLTWH(0, cy - 3, w, 6);
+    final gr = RRect.fromRectAndRadius(groove, const Radius.circular(2));
+    canvas.drawRRect(gr, Paint()..color = const Color(0xFF15181B));
+    canvas.drawRRect(
+      gr,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1
+        ..color = const Color(0xFF3A3E44),
+    );
+
+    // Level fill
+    final fillW = (w - knobW) * value + knobW / 2;
+    if (fillW > 1) {
+      final fr = RRect.fromRectAndRadius(
+        Rect.fromLTWH(1, cy - 2, fillW - 1, 4),
+        const Radius.circular(1.5),
+      );
+      canvas.drawRRect(
+        fr,
+        Paint()
+          ..shader = LinearGradient(
+            colors: muted
+                ? const [Color(0xFF4A4F56), Color(0xFF6A7078)]
+                : const [Skin.greenDim, Skin.green],
+          ).createShader(Rect.fromLTWH(0, cy - 2, w, 4)),
+      );
+    }
+
+    // Thumb
+    final kx = value * (w - knobW);
+    final kr = RRect.fromRectAndRadius(
+      Rect.fromLTWH(kx, cy - knobH / 2, knobW, knobH),
+      const Radius.circular(2),
+    );
+    canvas.drawRRect(
+      kr.shift(const Offset(0, 1)),
+      Paint()
+        ..color = const Color(0x77000000)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.5),
+    );
+    canvas.drawRRect(
+      kr,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Color(0xFFF6F7F9),
+            Color(0xFFD4D8DD),
+            Color(0xFFB2B7BE),
+          ],
+          stops: [0.0, 0.5, 1.0],
+        ).createShader(Rect.fromLTWH(kx, cy - knobH / 2, knobW, knobH)),
+    );
+    canvas.drawRRect(
+      kr,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.1
+        ..color = const Color(0xFF4B4F57),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _VolumeSliderPainter old) =>
+      old.value != value || old.muted != muted;
+}

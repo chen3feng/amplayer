@@ -1,0 +1,465 @@
+import 'package:flutter/material.dart';
+
+import '../skin.dart';
+import '../state/player_controller.dart';
+import '../utils/format.dart';
+import 'actions.dart';
+import 'digital_display.dart';
+import 'skin_icons.dart';
+import 'skin_widgets.dart';
+import 'visualizer.dart';
+
+/// Main player window: display, spectrum, seek bar and transport controls.
+class MainWindow extends StatelessWidget {
+  final PlayerController c;
+
+  const MainWindow({super.key, required this.c});
+
+  @override
+  Widget build(BuildContext context) {
+    return WinampWindow(
+      title: 'AMPLAYER',
+      leading: [
+        _mainMenuButton(
+          context,
+          child: SkinButton(
+            width: 26,
+            height: 26,
+            tooltip: 'Main menu',
+            child: const Text(
+              'W',
+              style: TextStyle(
+                fontFamily: 'BarlowSemiCondensed',
+                fontSize: 17,
+                fontWeight: FontWeight.w800,
+                color: Skin.textDark,
+                height: 1.0,
+              ),
+            ),
+          ),
+        ),
+        _mainMenuButton(
+          context,
+          child: SkinButton(
+            width: 26,
+            height: 26,
+            tooltip: 'Main menu',
+            child: const SkinIcon(SkinIconType.arrowDown, size: 13),
+          ),
+        ),
+      ],
+      trailing: [
+        titleButton(
+          SkinIconType.minimize,
+          () {
+            if (c.showEq) c.toggleEqWindow();
+            if (c.showPlaylist) c.togglePlaylistWindow();
+          },
+          tooltip: 'Collapse panels',
+        ),
+        titleButton(SkinIconType.close, exitApp, tooltip: 'Exit'),
+      ],
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              height: 160,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: _DisplayScreen(c: c)),
+                  const SizedBox(width: 8),
+                  SizedBox(
+                    width: 182,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        _VolumeControl(c: c),
+                        const Spacer(),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _panelButton('EQ', c.showEq, c.toggleEqWindow,
+                                tooltip: 'Equalizer'),
+                            const SizedBox(width: 4),
+                            _panelButton(
+                              'ML',
+                              false,
+                              () => showMediaLibrary(context, c),
+                              tooltip: 'Media Library',
+                            ),
+                            const SizedBox(width: 4),
+                            _panelButton('PL', c.showPlaylist,
+                                c.togglePlaylistWindow,
+                                tooltip: 'Playlist Editor'),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 6),
+            SeekBar(
+              value: c.duration.inMilliseconds > 0
+                  ? c.position.inMilliseconds / c.duration.inMilliseconds
+                  : 0.0,
+              onChangeEnd: c.seekFraction,
+              enabled: c.duration.inMilliseconds > 0,
+            ),
+            const SizedBox(height: 6),
+            _ControlsRow(c: c),
+          ],
+        ),
+      ),
+    );
+  }
+
+  PopupMenuButton<String> _mainMenuButton(
+    BuildContext context, {
+    required Widget child,
+  }) {
+    return skinMenu(
+      tooltip: 'Main menu',
+      child: child,
+      itemBuilder: (context) => [
+        skinMenuItem('add', 'Add files...'),
+        skinMenuItem('library', 'Media Library'),
+        const PopupMenuDivider(height: 8),
+        skinMenuItem('eq', 'Equalizer', checked: c.showEq),
+        skinMenuItem('pl', 'Playlist Editor', checked: c.showPlaylist),
+        skinMenuItem('mute', c.muted ? 'Unmute' : 'Mute', checked: c.muted),
+        const PopupMenuDivider(height: 8),
+        skinMenuItem('about', 'About amplayer'),
+        skinMenuItem('exit', 'Exit'),
+      ],
+      onSelected: (v) async {
+        switch (v) {
+          case 'add':
+            await ejectPickFiles(context, c);
+            break;
+          case 'library':
+            await showMediaLibrary(context, c);
+            break;
+          case 'eq':
+            c.toggleEqWindow();
+            break;
+          case 'pl':
+            c.togglePlaylistWindow();
+            break;
+          case 'mute':
+            c.toggleMute();
+            break;
+          case 'about':
+            await showAbout(context);
+            break;
+          case 'exit':
+            exitApp();
+            break;
+        }
+      },
+    );
+  }
+
+  Widget _panelButton(
+    String label,
+    bool active,
+    VoidCallback onTap, {
+    String? tooltip,
+  }) {
+    return SkinButton(
+      width: 58,
+      height: 28,
+      onTap: onTap,
+      tooltip: tooltip,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          GreenLed(on: active, size: 9),
+          const SizedBox(width: 4),
+          Text(label, style: SkinText.button(14)),
+        ],
+      ),
+    );
+  }
+}
+
+/// Mute toggle + compact volume slider in the top-right of the display row.
+class _VolumeControl extends StatelessWidget {
+  final PlayerController c;
+
+  const _VolumeControl({required this.c});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 24,
+      child: Row(
+        children: [
+          SkinButton(
+            width: 28,
+            height: 22,
+            active: c.muted,
+            onTap: c.toggleMute,
+            tooltip: c.muted ? 'Unmute' : 'Mute',
+            child: SkinIcon(
+              c.muted ? SkinIconType.mute : SkinIconType.volume,
+              size: 14,
+              color: c.muted ? const Color(0xFF1C5612) : Skin.textDark,
+            ),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Tooltip(
+              message: 'Volume ${(c.volume * 100).round()}%',
+              waitDuration: const Duration(milliseconds: 450),
+              child: VolumeSlider(
+                value: c.volume,
+                muted: c.muted,
+                onChanged: c.setVolume,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DisplayScreen extends StatelessWidget {
+  final PlayerController c;
+
+  const _DisplayScreen({required this.c});
+
+  @override
+  Widget build(BuildContext context) {
+    final track = c.currentTrack;
+    final trackDuration = track?.duration;
+    final title = track == null
+        ? 'NO TRACK LOADED'
+        : '${c.currentIndex + 1}. ${track.displayTitle}'
+            '${trackDuration != null ? ' (${fmtDuration(trackDuration)})' : ''}';
+    final elapsed = fmtDuration(c.position);
+
+    return Container(
+      decoration: screenDecoration(),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(3),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  _PlayIndicator(playing: c.playing),
+                  const SizedBox(width: 8),
+                  SevenSegmentDisplay(text: elapsed, height: 42),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: SkinText.white(17.5).copyWith(letterSpacing: 0.1),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          c.lastError ?? c.infoLine,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: 'BarlowSemiCondensed',
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.8,
+                            color: c.lastError != null ? Skin.red : Skin.teal,
+                            height: 1.0,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const Spacer(),
+              SpectrumVisualizer(
+                playing: c.playing,
+                width: 236,
+                height: 58,
+                spectrum: c.spectrum,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PlayIndicator extends StatelessWidget {
+  final bool playing;
+
+  const _PlayIndicator({required this.playing});
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      size: const Size(15, 19),
+      painter: _PlayIndicatorPainter(playing),
+    );
+  }
+}
+
+class _PlayIndicatorPainter extends CustomPainter {
+  final bool playing;
+
+  _PlayIndicatorPainter(this.playing);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()
+      ..moveTo(1, 0)
+      ..lineTo(size.width, size.height / 2)
+      ..lineTo(1, size.height)
+      ..close();
+    if (playing) {
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = Skin.green.withValues(alpha: 0.75)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+      );
+      canvas.drawPath(
+        path,
+        Paint()
+          ..shader = const LinearGradient(
+            begin: Alignment.centerLeft,
+            end: Alignment.centerRight,
+            colors: [Skin.greenGlow, Skin.green],
+          ).createShader(Offset.zero & size),
+      );
+    } else {
+      canvas.drawPath(path, Paint()..color = Skin.greenDim);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _PlayIndicatorPainter old) =>
+      old.playing != playing;
+}
+
+class _ControlsRow extends StatelessWidget {
+  final PlayerController c;
+
+  const _ControlsRow({required this.c});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 56,
+      child: Row(
+        children: [
+          _transport(SkinIconType.prev, c.previous, 'Previous'),
+          _transport(SkinIconType.play, c.playOrResume, 'Play'),
+          _transport(SkinIconType.pause, c.pause, 'Pause'),
+          _transport(SkinIconType.stop, c.stop, 'Stop'),
+          _transport(SkinIconType.next, c.next, 'Next'),
+          const SizedBox(width: 8),
+          Padding(
+            padding: const EdgeInsets.only(right: 4),
+            child: SkinButton(
+              width: 50,
+              height: 44,
+              tooltip: 'Eject / open files',
+              onTap: () => ejectPickFiles(context, c),
+              child: const SkinIcon(SkinIconType.eject, size: 21),
+            ),
+          ),
+          const SizedBox(width: 8),
+          _smallToggle(
+            SkinIconType.crossfade,
+            c.crossfade,
+            c.toggleCrossfade,
+            'Crossfade',
+          ),
+          const SizedBox(width: 4),
+          _smallToggle(SkinIconType.shuffle, c.shuffle, c.toggleShuffle,
+              'Shuffle'),
+          const SizedBox(width: 4),
+          _smallToggle(
+            c.repeat == LoopMode.one
+                ? SkinIconType.repeatOne
+                : SkinIconType.repeat,
+            c.repeat != LoopMode.off,
+            c.cycleRepeat,
+            c.repeat == LoopMode.one
+                ? 'Repeat: one'
+                : c.repeat == LoopMode.all
+                    ? 'Repeat: all'
+                    : 'Repeat: off',
+          ),
+          const Spacer(),
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => showAbout(context),
+            child: Tooltip(
+              message: 'About amplayer',
+              child: MouseRegion(
+                cursor: SystemMouseCursors.click,
+                child: const SizedBox(
+                  width: 52,
+                  height: 56,
+                  child: Center(
+                    child: SkinIcon(SkinIconType.bolt, size: 48),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _transport(SkinIconType icon, VoidCallback onTap, String tip) {
+    return Padding(
+      padding: const EdgeInsets.only(right: 2),
+      child: SkinButton(
+        width: 46,
+        height: 44,
+        onTap: onTap,
+        tooltip: tip,
+        child: SkinIcon(icon, size: 20),
+      ),
+    );
+  }
+
+  Widget _smallToggle(
+    SkinIconType icon,
+    bool active,
+    VoidCallback onTap,
+    String tip,
+  ) {
+    return SkinButton(
+      width: 40,
+      height: 28,
+      active: active,
+      onTap: onTap,
+      tooltip: tip,
+      child: SkinIcon(
+        icon,
+        size: 18,
+        color: active ? const Color(0xFF1C5612) : Skin.textDark,
+      ),
+    );
+  }
+}

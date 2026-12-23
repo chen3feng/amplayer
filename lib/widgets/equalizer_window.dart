@@ -1,0 +1,326 @@
+import 'package:flutter/material.dart';
+
+import '../skin.dart';
+import '../state/player_controller.dart';
+import 'skin_icons.dart';
+import 'skin_widgets.dart';
+
+/// Equalizer window: ON / AUTO toggles, response graph, PRESETS menu,
+/// preamp fader and ten frequency band faders.
+class EqualizerWindow extends StatelessWidget {
+  final PlayerController c;
+
+  const EqualizerWindow({super.key, required this.c});
+
+  @override
+  Widget build(BuildContext context) {
+    return WinampWindow(
+      title: 'EQUALIZER',
+      showGrip: true,
+      leading: [
+        Padding(
+          padding: const EdgeInsets.only(right: 2),
+          child: SkinButton(
+            width: 26,
+            height: 26,
+            onTap: null,
+            child: SkinIcon(SkinIconType.window, size: 14),
+          ),
+        ),
+      ],
+      trailing: [
+        skinMenu(
+          tooltip: 'Presets (current: ${c.eqPresetName})',
+          child: SkinButton(
+            width: 26,
+            height: 26,
+            child: const SkinIcon(SkinIconType.maximize, size: 14),
+          ),
+          itemBuilder: (context) => [
+            for (final p in kEqPresets)
+              skinMenuItem(p.name, p.name, checked: p.name == c.eqPresetName),
+          ],
+          onSelected: c.applyPreset,
+        ),
+        const SizedBox(width: 2),
+        titleButton(SkinIconType.close, c.toggleEqWindow, tooltip: 'Hide equalizer'),
+      ],
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(8, 8, 8, 6),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              height: 52,
+              child: Row(
+                children: [
+                  _ledToggle('ON', c.eqEnabled, c.toggleEqEnabled, width: 58),
+                  const SizedBox(width: 6),
+                  _ledToggle('AUTO', c.eqAuto, c.toggleEqAuto, width: 72),
+                  const Spacer(),
+                  Container(
+                    width: 196,
+                    height: 52,
+                    decoration: insetDecoration(
+                      gradient: const LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Color(0xFF0C1210), Color(0xFF030505)],
+                      ),
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(2),
+                      child: CustomPaint(
+                        painter: EqGraphPainter(
+                          bands: c.eqBands,
+                          preamp: c.preamp,
+                          enabled: c.eqEnabled,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const Spacer(),
+                  skinMenu(
+                    tooltip: 'Presets (current: ${c.eqPresetName})',
+                    child: SkinButton(
+                      width: 92,
+                      height: 28,
+                      child: Text('PRESETS', style: SkinText.button(14)),
+                    ),
+                    itemBuilder: (context) => [
+                      for (final p in kEqPresets)
+                        skinMenuItem(p.name, p.name,
+                            checked: p.name == c.eqPresetName),
+                    ],
+                    onSelected: c.applyPreset,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _preampBlock(c),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      for (var i = 0; i < kEqBandLabels.length; i++)
+                        _bandColumn(c, i),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _ledToggle(String label, bool value, VoidCallback onTap,
+      {double width = 58}) {
+    return SkinButton(
+      width: width,
+      height: 28,
+      active: value,
+      onTap: onTap,
+      tooltip: label,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          GreenLed(on: value, size: 10),
+          const SizedBox(width: 5),
+          Text(label, style: SkinText.button(14)),
+        ],
+      ),
+    );
+  }
+
+  Widget _preampBlock(PlayerController c) {
+    return SizedBox(
+      width: 104,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              SizedBox(
+                width: 32,
+                height: 104,
+                child: VerticalSlider(
+                  value: c.preamp,
+                  min: -20,
+                  max: 20,
+                  onChanged: c.setPreamp,
+                  enabled: c.eqEnabled,
+                ),
+              ),
+              const SizedBox(width: 4),
+              SizedBox(
+                height: 104,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: const [
+                    Text('+20db', style: _dbStyle),
+                    Text('+0db', style: _dbStyle),
+                    Text('-20db', style: _dbStyle),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text('PREAMP', style: SkinText.label(13)),
+        ],
+      ),
+    );
+  }
+
+  Widget _bandColumn(PlayerController c, int i) {
+    return SizedBox(
+      width: 40,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            width: 32,
+            height: 104,
+            child: VerticalSlider(
+              value: c.eqBands[i],
+              min: -20,
+              max: 20,
+              onChanged: (v) => c.setBand(i, v),
+              enabled: c.eqEnabled,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(kEqBandLabels[i], style: SkinText.label(13)),
+        ],
+      ),
+    );
+  }
+}
+
+const TextStyle _dbStyle = TextStyle(
+  fontFamily: 'BarlowSemiCondensed',
+  fontSize: 13,
+  fontWeight: FontWeight.w700,
+  color: Skin.gold,
+  height: 1.0,
+  letterSpacing: 0.2,
+  shadows: [Shadow(color: Color(0x88000000), offset: Offset(0, 1), blurRadius: 1)],
+);
+
+/// Green grid with a glowing response curve reflecting the current bands.
+class EqGraphPainter extends CustomPainter {
+  final List<double> bands;
+  final double preamp;
+  final bool enabled;
+
+  EqGraphPainter({
+    required this.bands,
+    required this.preamp,
+    required this.enabled,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+
+    final gridPaint = Paint()
+      ..color = const Color(0xFF1F7A2B)
+      ..strokeWidth = 1
+      ..isAntiAlias = true;
+    final gridBright = Paint()
+      ..color = const Color(0xFF2E9B3C)
+      ..strokeWidth = 1
+      ..isAntiAlias = true;
+
+    // Horizontal grid lines
+    for (final f in const [1 / 3, 2 / 3]) {
+      canvas.drawLine(
+        Offset(0, h * f),
+        Offset(w, h * f),
+        f == 0.5 ? gridBright : gridPaint,
+      );
+    }
+    canvas.drawLine(Offset(0, h / 2), Offset(w, h / 2), gridBright);
+
+    // Vertical grid lines
+    final cols = 10;
+    for (var i = 1; i < cols; i++) {
+      final x = w * i / cols;
+      canvas.drawLine(Offset(x, 0), Offset(x, h), gridPaint);
+    }
+
+    // Response curve
+    final points = <Offset>[];
+    for (var i = 0; i < bands.length; i++) {
+      final v = (preamp + bands[i]).clamp(-20.0, 20.0);
+      final x = w * (i + 0.5) / bands.length;
+      final y = h / 2 - (v / 20.0) * (h / 2 - 4);
+      points.add(Offset(x, y));
+    }
+    // Extend flat to the edges.
+    points.insert(0, Offset(0, points.first.dy));
+    points.add(Offset(w, points.last.dy));
+
+    final path = _smoothPath(points);
+    final color = enabled ? Skin.green : const Color(0xFF3F5A40);
+
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = color.withValues(alpha: enabled ? 0.45 : 0.2)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 4
+        ..strokeJoin = StrokeJoin.round
+        ..strokeCap = StrokeCap.round
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
+    );
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.8
+        ..strokeJoin = StrokeJoin.round
+        ..strokeCap = StrokeCap.round
+        ..isAntiAlias = true,
+    );
+
+    if (enabled) {
+      final dot = Paint()..color = const Color(0xFFD9FFD0);
+      for (var i = 1; i < points.length - 1; i++) {
+        canvas.drawCircle(points[i], 1.6, dot);
+      }
+    }
+  }
+
+  Path _smoothPath(List<Offset> pts) {
+    final path = Path()..moveTo(pts.first.dx, pts.first.dy);
+    for (var i = 1; i < pts.length - 1; i++) {
+      final p = pts[i];
+      final next = pts[i + 1];
+      final mid = Offset((p.dx + next.dx) / 2, (p.dy + next.dy) / 2);
+      path.quadraticBezierTo(p.dx, p.dy, mid.dx, mid.dy);
+    }
+    path.lineTo(pts.last.dx, pts.last.dy);
+    return path;
+  }
+
+  @override
+  bool shouldRepaint(covariant EqGraphPainter old) {
+    if (old.enabled != enabled || old.preamp != preamp) return true;
+    if (old.bands.length != bands.length) return true;
+    for (var i = 0; i < bands.length; i++) {
+      if (old.bands[i] != bands[i]) return true;
+    }
+    return false;
+  }
+}

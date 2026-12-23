@@ -1,0 +1,487 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../skin.dart';
+import '../state/player_controller.dart';
+import '../utils/format.dart';
+import 'actions.dart';
+import 'skin_icons.dart';
+import 'skin_widgets.dart';
+
+/// Playlist editor window: track list, filter field and playlist actions.
+class PlaylistWindow extends StatefulWidget {
+  final PlayerController c;
+
+  const PlaylistWindow({super.key, required this.c});
+
+  @override
+  State<PlaylistWindow> createState() => _PlaylistWindowState();
+}
+
+class _PlaylistWindowState extends State<PlaylistWindow> {
+  final ScrollController _scroll = ScrollController();
+  final TextEditingController _filterCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    _filterCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = widget.c;
+    final visible = c.visibleIndices;
+
+    return WinampWindow(
+      title: 'PLAYLIST EDITOR',
+      showGrip: true,
+      leading: [
+        Padding(
+          padding: const EdgeInsets.only(right: 2),
+          child: SkinButton(
+            width: 26,
+            height: 26,
+            child: const SkinIcon(SkinIconType.window, size: 14),
+          ),
+        ),
+      ],
+      trailing: [
+        titleButton(SkinIconType.minimize, c.togglePlaylistWindow,
+            tooltip: 'Hide playlist'),
+        titleButton(SkinIconType.close, c.togglePlaylistWindow,
+            tooltip: 'Hide playlist'),
+      ],
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              height: 144,
+              decoration: insetDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0xFF0B0E0F), Color(0xFF040506)],
+                ),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: visible.isEmpty
+                  ? _emptyState(c)
+                  : _trackList(c, visible),
+            ),
+            const SizedBox(height: 6),
+            _selectBar(c),
+            const SizedBox(height: 6),
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: _bottomBar(context, c),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _emptyState(PlayerController c) {
+    final text = c.filter.trim().isNotEmpty
+        ? 'No tracks match "${c.filter}"'
+        : 'Playlist is empty — click Add to load music';
+    return Center(
+      child: Text(
+        text,
+        style: const TextStyle(
+          fontFamily: 'BarlowSemiCondensed',
+          fontSize: 16,
+          fontWeight: FontWeight.w500,
+          color: Color(0xFF6E747C),
+        ),
+      ),
+    );
+  }
+
+  Widget _trackList(PlayerController c, List<int> visible) {
+    final canReorder = c.filter.trim().isEmpty;
+    final Widget list;
+    if (canReorder) {
+      list = ReorderableListView.builder(
+        scrollController: _scroll,
+        padding: const EdgeInsets.only(right: 11),
+        itemExtent: 24,
+        buildDefaultDragHandles: false,
+        onReorderItem: c.reorder,
+        proxyDecorator: (child, index, animation) => Material(
+          color: Colors.transparent,
+          elevation: 0,
+          child: child,
+        ),
+        itemCount: visible.length,
+        itemBuilder: (context, row) => _trackRow(c, row, visible[row]),
+      );
+    } else {
+      list = ListView.builder(
+        controller: _scroll,
+        padding: const EdgeInsets.only(right: 11),
+        itemExtent: 24,
+        itemCount: visible.length,
+        itemBuilder: (context, row) => _trackRow(c, row, visible[row]),
+      );
+    }
+
+    return ScrollbarTheme(
+      data: ScrollbarThemeData(
+        thumbColor: WidgetStateProperty.all(const Color(0xFF9BA0A8)),
+        trackColor: WidgetStateProperty.all(const Color(0xFF15181B)),
+        trackBorderColor: WidgetStateProperty.all(const Color(0xFF2C3034)),
+        thickness: WidgetStateProperty.all(7),
+        radius: const Radius.circular(1),
+        crossAxisMargin: 3,
+        mainAxisMargin: 3,
+      ),
+      child: Scrollbar(
+        controller: _scroll,
+        thumbVisibility: true,
+        child: list,
+      ),
+    );
+  }
+
+  Widget _trackRow(PlayerController c, int row, int i) {
+    final t = c.playlist[i];
+    final isCurrent = i == c.currentIndex;
+    final isSelected = c.selected.contains(i) && !isCurrent;
+    final canReorder = c.filter.trim().isEmpty;
+
+    return KeyedSubtree(
+      key: ValueKey('track_${t.id}'),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          final kb = HardwareKeyboard.instance;
+          if (kb.isControlPressed || kb.isMetaPressed || kb.isShiftPressed) {
+            c.toggleSelect(i);
+          } else {
+            c.playIndex(i);
+          }
+        },
+        onLongPress: () => c.toggleSelect(i),
+        child: Container(
+          decoration: isCurrent
+              ? BoxDecoration(
+                  gradient: const LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Color(0xFF2A4BEA), Color(0xFF0F2499)],
+                  ),
+                  border: Border(
+                    top: BorderSide(color: Skin.blueHi, width: 1),
+                    bottom: BorderSide(
+                      color: const Color(0xFF0A1560),
+                      width: 1,
+                    ),
+                  ),
+                )
+              : isSelected
+                  ? BoxDecoration(
+                      gradient: const LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Color(0xFF1D317E), Color(0xFF111C4A)],
+                      ),
+                      border: Border(
+                        top: BorderSide(
+                          color: const Color(0xFF3B4E9E),
+                          width: 1,
+                        ),
+                        bottom: BorderSide(
+                          color: const Color(0xFF0A1030),
+                          width: 1,
+                        ),
+                      ),
+                    )
+                  : null,
+          padding: const EdgeInsets.only(left: 2, right: 8),
+          child: Row(
+            children: [
+              if (canReorder)
+                ReorderableDragStartListener(
+                  index: row,
+                  child: MouseRegion(
+                    cursor: SystemMouseCursors.grab,
+                    child: SizedBox(
+                      width: 18,
+                      height: 24,
+                      child: Center(
+                        child: SkinIcon(
+                          SkinIconType.grip,
+                          size: 11,
+                          color: isCurrent
+                              ? Colors.white
+                              : const Color(0xFF7C838C),
+                        ),
+                      ),
+                    ),
+                  ),
+                )
+              else
+                const SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  '${i + 1}. ${t.displayTitle}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: 'BarlowSemiCondensed',
+                    fontSize: 17,
+                    fontWeight: isCurrent ? FontWeight.w700 : FontWeight.w500,
+                    color: isCurrent ? Colors.white : const Color(0xFFEDF0F3),
+                    height: 1.0,
+                    letterSpacing: 0.1,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Text(
+                fmtDuration(t.duration),
+                style: TextStyle(
+                  fontFamily: 'BarlowSemiCondensed',
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
+                  color: isCurrent ? Colors.white : const Color(0xFFEDF0F3),
+                  height: 1.0,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _selectBar(PlayerController c) {
+    return SizedBox(
+      height: 28,
+      child: Row(
+        children: [
+          SkinButton(
+            width: 26,
+            height: 26,
+            tooltip: 'Clear selection / filter',
+            onTap: () {
+              _filterCtrl.clear();
+              c.clearFilterAndSelection();
+            },
+            child: const SkinIcon(SkinIconType.close, size: 12),
+          ),
+          const SizedBox(width: 6),
+          Text(
+            'Select:',
+            style: SkinText.base.copyWith(
+              fontSize: 17,
+              fontWeight: FontWeight.w700,
+              color: Skin.textDark,
+            ),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Container(
+              height: 28,
+              decoration: insetDecoration(color: const Color(0xFF060808)),
+              alignment: Alignment.centerLeft,
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: TextField(
+                controller: _filterCtrl,
+                onChanged: c.setFilter,
+                style: const TextStyle(
+                  fontFamily: 'BarlowSemiCondensed',
+                  fontSize: 16,
+                  fontWeight: FontWeight.w500,
+                  color: Colors.white,
+                  height: 1.1,
+                ),
+                cursorColor: Colors.white,
+                cursorWidth: 1.5,
+                decoration: const InputDecoration(
+                  isCollapsed: true,
+                  border: InputBorder.none,
+                  hintText: 'type to filter',
+                  hintStyle: TextStyle(
+                    fontFamily: 'BarlowSemiCondensed',
+                    fontSize: 15,
+                    color: Color(0xFF555B63),
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 3),
+          skinMenu(
+            tooltip: 'Jump to track',
+            child: SkinButton(
+              width: 32,
+              height: 28,
+              child: const SkinIcon(SkinIconType.arrowDown, size: 14),
+            ),
+            itemBuilder: (context) => [
+              if (c.playlist.isEmpty)
+                skinMenuItem('none', 'No tracks', enabled: false),
+              for (var i = 0; i < c.playlist.length; i++)
+                skinMenuItem(
+                  '$i',
+                  '${i + 1}. ${c.playlist[i].displayTitle}',
+                  checked: i == c.currentIndex,
+                ),
+            ],
+            onSelected: (v) {
+              final i = int.tryParse(v);
+              if (i != null) c.playIndex(i);
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _bottomBar(BuildContext context, PlayerController c) {
+    final hasFilter = c.filter.trim().isNotEmpty;
+    final count = c.visibleIndices.length;
+    final info = hasFilter
+        ? 'FILTER: $count OF ${c.playlist.length}'
+        : '${c.playlistName}: ${c.playlist.length} ITEMS';
+
+    return SizedBox(
+      height: 28,
+      child: Row(
+        children: [
+          SkinButton(
+            width: 46,
+            height: 28,
+            tooltip: 'Add files',
+            onTap: () => addFilesToPlaylist(context, c),
+            child: Text('Add', style: SkinText.button(14)),
+          ),
+          const SizedBox(width: 4),
+          SkinButton(
+            width: 44,
+            height: 28,
+            tooltip: 'Remove selected',
+            onTap: c.removeSelected,
+            child: Text('Del', style: SkinText.button(14)),
+          ),
+          const SizedBox(width: 4),
+          SkinButton(
+            width: 44,
+            height: 28,
+            tooltip: 'Select all / none',
+            onTap: c.toggleSelectAll,
+            child: Text('Sel', style: SkinText.button(14)),
+          ),
+          const SizedBox(width: 4),
+          skinMenu(
+            tooltip: 'Sort playlist',
+            child: SkinButton(
+              width: 52,
+              height: 28,
+              child: Text('Sort', style: SkinText.button(14)),
+            ),
+            itemBuilder: (context) => [
+              skinMenuItem('title', 'By title'),
+              skinMenuItem('artist', 'By artist'),
+              skinMenuItem('duration', 'By duration'),
+              const PopupMenuDivider(height: 8),
+              skinMenuItem('shuffle', 'Shuffle order'),
+            ],
+            onSelected: (v) {
+              if (v == 'shuffle') {
+                c.shufflePlaylist();
+              } else {
+                c.sortBy(v);
+              }
+            },
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Container(
+              height: 28,
+              decoration:
+                  insetDecoration(color: const Color(0xFF060808)),
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  info,
+                  maxLines: 1,
+                  style: const TextStyle(
+                    fontFamily: 'BarlowSemiCondensed',
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.5,
+                    color: Color(0xFFF0F2F4),
+                    height: 1.0,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          skinMenu(
+            tooltip: 'Playlist options',
+            child: SkinButton(
+              width: 84,
+              height: 28,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('Playlist', style: SkinText.button(14)),
+                  const SizedBox(width: 4),
+                  const SkinIcon(SkinIconType.arrowDown, size: 11),
+                ],
+              ),
+            ),
+            itemBuilder: (context) => [
+              skinMenuItem('add', 'Add files...'),
+              skinMenuItem('import', 'Import M3U / PLS...'),
+              skinMenuItem('exportM3u', 'Export M3U...'),
+              skinMenuItem('exportPls', 'Export PLS...'),
+              const PopupMenuDivider(height: 8),
+              skinMenuItem('shuffle', 'Shuffle order'),
+              skinMenuItem('library', 'Media Library'),
+              const PopupMenuDivider(height: 8),
+              skinMenuItem('clear', 'Clear playlist'),
+            ],
+            onSelected: (v) async {
+              switch (v) {
+                case 'add':
+                  await addFilesToPlaylist(context, c);
+                  break;
+                case 'import':
+                  await importPlaylistFile(c);
+                  break;
+                case 'exportM3u':
+                  await exportPlaylistFile(c);
+                  break;
+                case 'exportPls':
+                  await exportPlaylistFile(c, pls: true);
+                  break;
+                case 'shuffle':
+                  c.shufflePlaylist();
+                  break;
+                case 'library':
+                  await showMediaLibrary(context, c);
+                  break;
+                case 'clear':
+                  _filterCtrl.clear();
+                  c.clearPlaylist();
+                  break;
+              }
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
