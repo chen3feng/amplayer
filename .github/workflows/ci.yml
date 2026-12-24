@@ -48,6 +48,18 @@ jobs:
           channel: stable
           cache: true
 
+      # Reuse the Gradle distribution, plugin artifacts and dependency cache
+      # across runs; flutter_soloud still compiles native code per ABI.
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('android/**/*.gradle*', 'android/gradle/wrapper/gradle-wrapper.properties', 'pubspec.lock') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
       - run: flutter pub get
       # android/key.properties is not in the repo; the Gradle config falls back
       # to the debug signing key for release builds.
