@@ -755,6 +755,16 @@ class PlayerController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Replaces the selection with just [index] (keyboard navigation in the
+  /// playlist editor). Playback is not affected.
+  void selectOnly(int index) {
+    if (index < 0 || index >= playlist.length) return;
+    selected
+      ..clear()
+      ..add(index);
+    notifyListeners();
+  }
+
   /// Moves a playlist entry to [newIndex] (final index, as given by
   /// [ReorderableListView.onReorderItem]).
   void reorder(int oldIndex, int newIndex) {
