@@ -328,7 +328,7 @@ Future<void> showAbout(BuildContext context) {
                     vertical: 8,
                   ),
                   child: Text(
-                    'macOS  •  Windows  •  Linux  •  Android\nVersion 0.1.0',
+                    'macOS  •  Windows  •  Linux  •  Android\nVersion 0.2.0',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontFamily: 'BarlowSemiCondensed',
