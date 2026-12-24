@@ -31,20 +31,15 @@ enum SkinIconType {
 class SkinIcon extends StatelessWidget {
   final SkinIconType type;
   final double size;
-  final Color color;
+  final Color? color;
 
-  const SkinIcon(
-    this.type, {
-    super.key,
-    this.size = 20,
-    this.color = Skin.textDark,
-  });
+  const SkinIcon(this.type, {super.key, this.size = 20, this.color});
 
   @override
   Widget build(BuildContext context) {
     return CustomPaint(
       size: Size.square(size),
-      painter: _SkinIconPainter(type, color),
+      painter: _SkinIconPainter(type, color ?? Skin.onButton),
     );
   }
 }
@@ -71,12 +66,18 @@ class _SkinIconPainter extends CustomPainter {
       ..strokeJoin = StrokeJoin.round;
 
     Offset p(double x, double y) => Offset(x * u, y * u);
-    Path tri(double x1, double y1, double x2, double y2, double x3, double y3) =>
-        Path()
-          ..moveTo(x1 * u, y1 * u)
-          ..lineTo(x2 * u, y2 * u)
-          ..lineTo(x3 * u, y3 * u)
-          ..close();
+    Path tri(
+      double x1,
+      double y1,
+      double x2,
+      double y2,
+      double x3,
+      double y3,
+    ) => Path()
+      ..moveTo(x1 * u, y1 * u)
+      ..lineTo(x2 * u, y2 * u)
+      ..lineTo(x3 * u, y3 * u)
+      ..close();
 
     void fillRounded(Path path) {
       canvas.drawPath(path, fill);
@@ -265,7 +266,10 @@ class _SkinIconPainter extends CustomPainter {
           ),
           textDirection: TextDirection.ltr,
         )..layout();
-        tp.paint(canvas, Offset(5.0 * u - tp.width / 2, 5.0 * u - tp.height / 2));
+        tp.paint(
+          canvas,
+          Offset(5.0 * u - tp.width / 2, 5.0 * u - tp.height / 2),
+        );
         break;
 
       case SkinIconType.crossfade:
@@ -346,14 +350,16 @@ class _SkinIconPainter extends CustomPainter {
         break;
 
       case SkinIconType.volume:
-        fillRounded(Path()
-          ..moveTo(1.0 * u, 3.6 * u)
-          ..lineTo(2.8 * u, 3.6 * u)
-          ..lineTo(5.2 * u, 1.5 * u)
-          ..lineTo(5.2 * u, 8.5 * u)
-          ..lineTo(2.8 * u, 6.4 * u)
-          ..lineTo(1.0 * u, 6.4 * u)
-          ..close());
+        fillRounded(
+          Path()
+            ..moveTo(1.0 * u, 3.6 * u)
+            ..lineTo(2.8 * u, 3.6 * u)
+            ..lineTo(5.2 * u, 1.5 * u)
+            ..lineTo(5.2 * u, 8.5 * u)
+            ..lineTo(2.8 * u, 6.4 * u)
+            ..lineTo(1.0 * u, 6.4 * u)
+            ..close(),
+        );
         canvas.drawArc(
           Rect.fromCircle(center: p(5.4, 5.0), radius: 1.9 * u),
           -0.95,
@@ -371,14 +377,16 @@ class _SkinIconPainter extends CustomPainter {
         break;
 
       case SkinIconType.mute:
-        fillRounded(Path()
-          ..moveTo(1.0 * u, 3.6 * u)
-          ..lineTo(2.8 * u, 3.6 * u)
-          ..lineTo(5.2 * u, 1.5 * u)
-          ..lineTo(5.2 * u, 8.5 * u)
-          ..lineTo(2.8 * u, 6.4 * u)
-          ..lineTo(1.0 * u, 6.4 * u)
-          ..close());
+        fillRounded(
+          Path()
+            ..moveTo(1.0 * u, 3.6 * u)
+            ..lineTo(2.8 * u, 3.6 * u)
+            ..lineTo(5.2 * u, 1.5 * u)
+            ..lineTo(5.2 * u, 8.5 * u)
+            ..lineTo(2.8 * u, 6.4 * u)
+            ..lineTo(1.0 * u, 6.4 * u)
+            ..close(),
+        );
         line(6.4, 3.3, 9.1, 6.7);
         line(9.1, 3.3, 6.4, 6.7);
         break;
@@ -408,13 +416,18 @@ class _SkinIconPainter extends CustomPainter {
           ..lineTo(8.7 * u, 3.9 * u)
           ..lineTo(5.5 * u, 3.9 * u)
           ..close();
-        final shader = const LinearGradient(
+        final shader = LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFFFFE066), Color(0xFFFFA51F), Color(0xFFE8730A)],
+          colors: [const Color(0xFFFFE066), Skin.orange, Skin.orangeDeep],
         ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
         canvas.drawShadow(path, const Color(0xAA000000), 1.2 * u, false);
-        canvas.drawPath(path, Paint()..shader = shader..isAntiAlias = true);
+        canvas.drawPath(
+          path,
+          Paint()
+            ..shader = shader
+            ..isAntiAlias = true,
+        );
         canvas.drawPath(
           path,
           Paint()

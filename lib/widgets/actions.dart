@@ -151,10 +151,10 @@ Future<void> showMediaLibrary(BuildContext context, PlayerController c) {
                 children: [
                   Container(
                     constraints: const BoxConstraints(maxHeight: 280),
-                    decoration: insetDecoration(color: const Color(0xFF060808)),
+                    decoration: insetDecoration(color: Skin.insetFill),
                     clipBehavior: Clip.antiAlias,
                     child: c.playlist.isEmpty
-                        ? const SizedBox(
+                        ? SizedBox(
                             height: 80,
                             child: Center(
                               child: Text(
@@ -183,7 +183,7 @@ Future<void> showMediaLibrary(BuildContext context, PlayerController c) {
                                 },
                                 child: Container(
                                   color: isCur
-                                      ? const Color(0x332F55FF)
+                                      ? Skin.selectionOverlay
                                       : Colors.transparent,
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 8,
@@ -221,7 +221,7 @@ Future<void> showMediaLibrary(BuildContext context, PlayerController c) {
                                       ),
                                       Text(
                                         fmtDuration(t.duration),
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontFamily: 'BarlowSemiCondensed',
                                           fontSize: 15,
                                           fontWeight: FontWeight.w600,
@@ -310,7 +310,7 @@ Future<void> showAbout(BuildContext context) {
                       .copyWith(color: Skin.textLight, shadows: const []),
                 ),
                 const SizedBox(height: 4),
-                const Text(
+                Text(
                   'A Winamp-inspired player, remastered in Flutter',
                   textAlign: TextAlign.center,
                   style: TextStyle(
@@ -322,12 +322,12 @@ Future<void> showAbout(BuildContext context) {
                 ),
                 const SizedBox(height: 10),
                 Container(
-                  decoration: insetDecoration(color: const Color(0xFF07090A)),
+                  decoration: insetDecoration(color: Skin.insetFill),
                   padding: const EdgeInsets.symmetric(
                     horizontal: 10,
                     vertical: 8,
                   ),
-                  child: const Text(
+                  child: Text(
                     'macOS  •  Windows  •  Linux  •  Android\nVersion 0.1.0',
                     textAlign: TextAlign.center,
                     style: TextStyle(
@@ -485,7 +485,7 @@ class _JumpToTrackDialogState extends State<_JumpToTrackDialog> {
               children: [
                 Container(
                   height: 30,
-                  decoration: insetDecoration(color: const Color(0xFF060808)),
+                  decoration: insetDecoration(color: Skin.insetFill),
                   alignment: Alignment.centerLeft,
                   padding: const EdgeInsets.symmetric(horizontal: 6),
                   child: TextField(
@@ -502,14 +502,14 @@ class _JumpToTrackDialogState extends State<_JumpToTrackDialog> {
                     ),
                     cursorColor: Colors.white,
                     cursorWidth: 1.5,
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       isCollapsed: true,
                       border: InputBorder.none,
                       hintText: 'type to jump, Enter plays first match',
                       hintStyle: TextStyle(
                         fontFamily: 'BarlowSemiCondensed',
                         fontSize: 15,
-                        color: Color(0xFF555B63),
+                        color: Skin.hintColor,
                         fontWeight: FontWeight.w500,
                       ),
                     ),
@@ -518,7 +518,7 @@ class _JumpToTrackDialogState extends State<_JumpToTrackDialog> {
                 const SizedBox(height: 6),
                 Container(
                   constraints: const BoxConstraints(maxHeight: 260),
-                  decoration: insetDecoration(color: const Color(0xFF060808)),
+                  decoration: insetDecoration(color: Skin.insetFill),
                   clipBehavior: Clip.antiAlias,
                   child: matches.isEmpty
                       ? SizedBox(
@@ -528,7 +528,7 @@ class _JumpToTrackDialogState extends State<_JumpToTrackDialog> {
                               c.playlist.isEmpty
                                   ? 'Playlist is empty'
                                   : 'No tracks match "${_query.trim()}"',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontFamily: 'BarlowSemiCondensed',
                                 fontSize: 16,
                                 color: Skin.textDim,
@@ -553,7 +553,7 @@ class _JumpToTrackDialogState extends State<_JumpToTrackDialog> {
                               },
                               child: Container(
                                 color: isCur
-                                    ? const Color(0x332F55FF)
+                                    ? Skin.selectionOverlay
                                     : Colors.transparent,
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 8,
@@ -591,7 +591,7 @@ class _JumpToTrackDialogState extends State<_JumpToTrackDialog> {
                                     ),
                                     Text(
                                       fmtDuration(t.duration),
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontFamily: 'BarlowSemiCondensed',
                                         fontSize: 15,
                                         fontWeight: FontWeight.w600,
@@ -644,13 +644,13 @@ const List<(String, String)> _shortcutHelp = [
   ('L', 'Open files and play'),
   ('Shift+L', 'Open folder'),
   ('J', 'Jump to track'),
-  ('Ctrl+A', 'Select all tracks'),
-  ('Ctrl+I', 'Invert selection'),
+  ('Ctrl/Cmd+A', 'Select all tracks'),
+  ('Ctrl/Cmd+I', 'Invert selection'),
   ('Alt+↑ / Alt+↓', 'Move selected tracks up / down'),
   ('Delete', 'Remove selected tracks'),
-  ('Ctrl+Shift+1', 'Show all panels'),
-  ('Ctrl+Shift+2', 'Toggle Equalizer'),
-  ('Ctrl+Shift+3', 'Toggle Playlist Editor'),
+  ('Ctrl/Cmd+Shift+1', 'Show all panels'),
+  ('Ctrl/Cmd+Shift+2', 'Toggle Equalizer'),
+  ('Ctrl/Cmd+Shift+3', 'Toggle Playlist Editor'),
   ('F1', 'Show this help'),
 ];
 
@@ -690,7 +690,7 @@ Future<void> showShortcutsDialog(BuildContext context) {
               children: [
                 Container(
                   height: 360,
-                  decoration: insetDecoration(color: const Color(0xFF060808)),
+                  decoration: insetDecoration(color: Skin.insetFill),
                   clipBehavior: Clip.antiAlias,
                   child: SingleChildScrollView(
                     padding: const EdgeInsets.symmetric(
@@ -705,10 +705,10 @@ Future<void> showShortcutsDialog(BuildContext context) {
                             child: Row(
                               children: [
                                 SizedBox(
-                                  width: 132,
+                                  width: 156,
                                   child: Text(
                                     key,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontFamily: 'BarlowSemiCondensed',
                                       fontSize: 15,
                                       fontWeight: FontWeight.w700,
@@ -719,7 +719,7 @@ Future<void> showShortcutsDialog(BuildContext context) {
                                 Expanded(
                                   child: Text(
                                     action,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontFamily: 'BarlowSemiCondensed',
                                       fontSize: 15,
                                       fontWeight: FontWeight.w500,

@@ -2,6 +2,9 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+
+import '../skin.dart';
+
 import 'package:flutter/scheduler.dart';
 
 import '../state/spectrum_data.dart';
@@ -132,13 +135,7 @@ class _SpectrumPainter extends CustomPainter {
     final shader = ui.Gradient.linear(
       Offset(0, baseY),
       Offset(0, baseY - maxH),
-      const [
-        Color(0xFF8D98A6),
-        Color(0xFFC9D0D8),
-        Color(0xFFF0F3F6),
-        Color(0xFF9FD4FF),
-        Color(0xFF4FA3E8),
-      ],
+      Skin.spectrumColors,
       const [0.0, 0.5, 0.78, 0.9, 1.0],
     );
     final barPaint = Paint()
@@ -164,8 +161,9 @@ class _SpectrumPainter extends CustomPainter {
             const Radius.circular(0.8),
           ),
           Paint()
-            ..color = const Color(0xFFBFE3FF)
-                .withValues(alpha: playing ? 0.95 : 0.45),
+            ..color = Skin.spectrumPeak.withValues(
+              alpha: playing ? 0.95 : 0.45,
+            ),
         );
       }
     }
@@ -173,10 +171,10 @@ class _SpectrumPainter extends CustomPainter {
     // Baseline
     canvas.drawRect(
       Rect.fromLTWH(0, baseY, size.width, 1.5),
-      Paint()..color = const Color(0xFF3B6A94),
+      Paint()..color = Skin.spectrumBaseline,
     );
     // Faint reflection ticks under the baseline
-    final refl = Paint()..color = const Color(0x333B6A94);
+    final refl = Paint()..color = Skin.spectrumReflection;
     for (var i = 0; i < n; i += 2) {
       final x = i * (barW + gap);
       canvas.drawRect(Rect.fromLTWH(x, baseY + 2.2, barW, 1.4), refl);

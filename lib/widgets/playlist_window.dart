@@ -89,10 +89,10 @@ class _PlaylistWindowState extends State<PlaylistWindow> {
   Widget _listBox(PlayerController c, List<int> visible) {
     return Container(
       decoration: insetDecoration(
-        gradient: const LinearGradient(
+        gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0xFF0B0E0F), Color(0xFF040506)],
+          colors: [Skin.playlistBg[0], Skin.playlistBg[1]],
         ),
       ),
       clipBehavior: Clip.antiAlias,
@@ -107,11 +107,11 @@ class _PlaylistWindowState extends State<PlaylistWindow> {
     return Center(
       child: Text(
         text,
-        style: const TextStyle(
+        style: TextStyle(
           fontFamily: 'BarlowSemiCondensed',
           fontSize: 16,
           fontWeight: FontWeight.w500,
-          color: Color(0xFF6E747C),
+          color: Skin.hintColor,
         ),
       ),
     );
@@ -144,9 +144,9 @@ class _PlaylistWindowState extends State<PlaylistWindow> {
 
     return ScrollbarTheme(
       data: ScrollbarThemeData(
-        thumbColor: WidgetStateProperty.all(const Color(0xFF9BA0A8)),
-        trackColor: WidgetStateProperty.all(const Color(0xFF15181B)),
-        trackBorderColor: WidgetStateProperty.all(const Color(0xFF2C3034)),
+        thumbColor: WidgetStateProperty.all(Skin.scrollThumb),
+        trackColor: WidgetStateProperty.all(Skin.scrollTrack),
+        trackBorderColor: WidgetStateProperty.all(Skin.scrollBorder),
         thickness: WidgetStateProperty.all(7),
         radius: const Radius.circular(1),
         crossAxisMargin: 3,
@@ -178,30 +178,39 @@ class _PlaylistWindowState extends State<PlaylistWindow> {
         child: Container(
           decoration: isCurrent
               ? BoxDecoration(
-                  gradient: const LinearGradient(
+                  gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: [Color(0xFF3D82C4), Color(0xFF1F4F80)],
+                    colors: [Skin.playlistCurrent[0], Skin.playlistCurrent[1]],
                   ),
                   border: Border(
-                    top: BorderSide(color: Skin.blueHi, width: 1),
+                    top: BorderSide(
+                      color: Skin.playlistCurrentBorder[0],
+                      width: 1,
+                    ),
                     bottom: BorderSide(
-                      color: const Color(0xFF12314F),
+                      color: Skin.playlistCurrentBorder[1],
                       width: 1,
                     ),
                   ),
                 )
               : isSelected
               ? BoxDecoration(
-                  gradient: const LinearGradient(
+                  gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: [Color(0xFF24486B), Color(0xFF16304A)],
+                    colors: [
+                      Skin.playlistSelected[0],
+                      Skin.playlistSelected[1],
+                    ],
                   ),
                   border: Border(
-                    top: BorderSide(color: const Color(0xFF3C6A94), width: 1),
+                    top: BorderSide(
+                      color: Skin.playlistSelectedBorder[0],
+                      width: 1,
+                    ),
                     bottom: BorderSide(
-                      color: const Color(0xFF0D1F30),
+                      color: Skin.playlistSelectedBorder[1],
                       width: 1,
                     ),
                   ),
@@ -222,9 +231,7 @@ class _PlaylistWindowState extends State<PlaylistWindow> {
                         child: SkinIcon(
                           SkinIconType.grip,
                           size: 11,
-                          color: isCurrent
-                              ? Colors.white
-                              : const Color(0xFF7C838C),
+                          color: isCurrent ? Colors.white : Skin.textDim,
                         ),
                       ),
                     ),
@@ -241,7 +248,7 @@ class _PlaylistWindowState extends State<PlaylistWindow> {
                     fontFamily: 'BarlowSemiCondensed',
                     fontSize: 17,
                     fontWeight: isCurrent ? FontWeight.w700 : FontWeight.w500,
-                    color: isCurrent ? Colors.white : const Color(0xFFEDF0F3),
+                    color: isCurrent ? Colors.white : Skin.textLight,
                     height: 1.0,
                     letterSpacing: 0.1,
                   ),
@@ -254,7 +261,7 @@ class _PlaylistWindowState extends State<PlaylistWindow> {
                   fontFamily: 'BarlowSemiCondensed',
                   fontSize: 17,
                   fontWeight: FontWeight.w600,
-                  color: isCurrent ? Colors.white : const Color(0xFFEDF0F3),
+                  color: isCurrent ? Colors.white : Skin.textLight,
                   height: 1.0,
                 ),
               ),
@@ -293,7 +300,7 @@ class _PlaylistWindowState extends State<PlaylistWindow> {
           Expanded(
             child: Container(
               height: 28,
-              decoration: insetDecoration(color: const Color(0xFF060808)),
+              decoration: insetDecoration(color: Skin.insetFill),
               alignment: Alignment.centerLeft,
               padding: const EdgeInsets.symmetric(horizontal: 6),
               child: TextField(
@@ -308,14 +315,14 @@ class _PlaylistWindowState extends State<PlaylistWindow> {
                 ),
                 cursorColor: Colors.white,
                 cursorWidth: 1.5,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   isCollapsed: true,
                   border: InputBorder.none,
                   hintText: 'type to filter',
                   hintStyle: TextStyle(
                     fontFamily: 'BarlowSemiCondensed',
                     fontSize: 15,
-                    color: Color(0xFF555B63),
+                    color: Skin.hintColor,
                     fontWeight: FontWeight.w500,
                   ),
                 ),
@@ -411,7 +418,7 @@ class _PlaylistWindowState extends State<PlaylistWindow> {
           Expanded(
             child: Container(
               height: 28,
-              decoration: insetDecoration(color: const Color(0xFF060808)),
+              decoration: insetDecoration(color: Skin.insetFill),
               alignment: Alignment.center,
               padding: const EdgeInsets.symmetric(horizontal: 4),
               child: FittedBox(
@@ -419,12 +426,12 @@ class _PlaylistWindowState extends State<PlaylistWindow> {
                 child: Text(
                   info,
                   maxLines: 1,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: 'BarlowSemiCondensed',
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
                     letterSpacing: 0.5,
-                    color: Color(0xFFF0F2F4),
+                    color: Skin.textLight,
                     height: 1.0,
                   ),
                 ),
