@@ -6,7 +6,7 @@ A Winamp-inspired music player, **remastered** in Flutter for **macOS, Windows, 
 
 The classic three-window layout (Main Player, Equalizer, Playlist Editor) is rebuilt
 with crisp vector graphics and anti-aliased typography. The default palette recalls
-the classic Winamp3 / NeoAmp look — indigo panels, steel blue-grey buttons, a green
+the classic Winamp look — indigo panels, steel blue-grey buttons, a green
 LCD and gold faders — and the dark graphite **Bento** look (silver buttons, white
 display, blue accents) is available as a switchable theme from the main menu.
 
