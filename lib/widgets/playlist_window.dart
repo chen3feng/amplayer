@@ -53,10 +53,16 @@ class _PlaylistWindowState extends State<PlaylistWindow> {
         ),
       ],
       trailing: [
-        titleButton(SkinIconType.minimize, c.togglePlaylistWindow,
-            tooltip: 'Hide playlist'),
-        titleButton(SkinIconType.close, c.togglePlaylistWindow,
-            tooltip: 'Hide playlist'),
+        titleButton(
+          SkinIconType.minimize,
+          c.togglePlaylistWindow,
+          tooltip: 'Hide playlist',
+        ),
+        titleButton(
+          SkinIconType.close,
+          c.togglePlaylistWindow,
+          tooltip: 'Hide playlist',
+        ),
       ],
       child: Padding(
         padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
@@ -121,11 +127,8 @@ class _PlaylistWindowState extends State<PlaylistWindow> {
         itemExtent: 24,
         buildDefaultDragHandles: false,
         onReorderItem: c.reorder,
-        proxyDecorator: (child, index, animation) => Material(
-          color: Colors.transparent,
-          elevation: 0,
-          child: child,
-        ),
+        proxyDecorator: (child, index, animation) =>
+            Material(color: Colors.transparent, elevation: 0, child: child),
         itemCount: visible.length,
         itemBuilder: (context, row) => _trackRow(c, row, visible[row]),
       );
@@ -149,11 +152,7 @@ class _PlaylistWindowState extends State<PlaylistWindow> {
         crossAxisMargin: 3,
         mainAxisMargin: 3,
       ),
-      child: Scrollbar(
-        controller: _scroll,
-        thumbVisibility: true,
-        child: list,
-      ),
+      child: Scrollbar(controller: _scroll, thumbVisibility: true, child: list),
     );
   }
 
@@ -182,35 +181,32 @@ class _PlaylistWindowState extends State<PlaylistWindow> {
                   gradient: const LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: [Color(0xFF2A4BEA), Color(0xFF0F2499)],
+                    colors: [Color(0xFF3D82C4), Color(0xFF1F4F80)],
                   ),
                   border: Border(
                     top: BorderSide(color: Skin.blueHi, width: 1),
                     bottom: BorderSide(
-                      color: const Color(0xFF0A1560),
+                      color: const Color(0xFF12314F),
                       width: 1,
                     ),
                   ),
                 )
               : isSelected
-                  ? BoxDecoration(
-                      gradient: const LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [Color(0xFF1D317E), Color(0xFF111C4A)],
-                      ),
-                      border: Border(
-                        top: BorderSide(
-                          color: const Color(0xFF3B4E9E),
-                          width: 1,
-                        ),
-                        bottom: BorderSide(
-                          color: const Color(0xFF0A1030),
-                          width: 1,
-                        ),
-                      ),
-                    )
-                  : null,
+              ? BoxDecoration(
+                  gradient: const LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Color(0xFF24486B), Color(0xFF16304A)],
+                  ),
+                  border: Border(
+                    top: BorderSide(color: const Color(0xFF3C6A94), width: 1),
+                    bottom: BorderSide(
+                      color: const Color(0xFF0D1F30),
+                      width: 1,
+                    ),
+                  ),
+                )
+              : null,
           padding: const EdgeInsets.only(left: 2, right: 8),
           child: Row(
             children: [
@@ -290,7 +286,7 @@ class _PlaylistWindowState extends State<PlaylistWindow> {
             style: SkinText.base.copyWith(
               fontSize: 17,
               fontWeight: FontWeight.w700,
-              color: Skin.textDark,
+              color: Skin.textLight,
             ),
           ),
           const SizedBox(width: 6),
@@ -415,8 +411,7 @@ class _PlaylistWindowState extends State<PlaylistWindow> {
           Expanded(
             child: Container(
               height: 28,
-              decoration:
-                  insetDecoration(color: const Color(0xFF060808)),
+              decoration: insetDecoration(color: const Color(0xFF060808)),
               alignment: Alignment.center,
               padding: const EdgeInsets.symmetric(horizontal: 4),
               child: FittedBox(

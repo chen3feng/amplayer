@@ -2,11 +2,12 @@
 
 [![CI](https://github.com/chen3feng/amplayer/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/chen3feng/amplayer/actions/workflows/ci.yml)
 
-A Winamp3-inspired music player, **remastered** in Flutter for **macOS, Windows, Linux and Android**, to reminisce about my youth.
+A Winamp-inspired music player, **remastered** in Flutter for **macOS, Windows, Linux and Android**, to reminisce about my youth.
 
 The classic three-window layout (Main Player, Equalizer, Playlist Editor) is rebuilt
-with crisp vector graphics and anti-aliased typography instead of the original
-low-resolution bitmap skin.
+with crisp vector graphics and anti-aliased typography, skinned in the spirit of the
+Winamp 5.9 **Bento** look: dark graphite panels, rounded silver buttons, a white
+display, blue accents and the orange lightning bolt.
 
 ## Download
 
@@ -29,9 +30,9 @@ Each release ships packages for every platform:
 
 ## Features
 
-- **Winamp3 remastered skin** — silver beveled panels, gold title rules, black
-  display, green LED indicators, orange lightning bolt. The main window title
-  bar is branded **AMPLAYER**.
+- **Bento remastered skin** — dark graphite panels, rounded silver buttons,
+  white seven-segment display, blue LED indicators and accents, orange
+  lightning bolt. The main window title bar is branded **AMPLAYER**.
 - **Main Player**
   - Seven-segment elapsed-time display
   - Track title with duration and real bitrate / mono-stereo / sample-rate line

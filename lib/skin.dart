@@ -1,60 +1,67 @@
 import 'package:flutter/material.dart';
 
-/// Remastered Winamp3 skin tokens: same silver-and-gold identity, crisp
-/// vector rendering, high-contrast accents.
+/// Remastered Bento skin tokens (Winamp 5.9.2 default skin reference): dark
+/// graphite panels, rounded silver buttons, white display text, Bento blue
+/// accents and the orange lightning bolt, rendered as crisp vectors.
 class Skin {
   Skin._();
 
   // Frame / bevel
-  static const Color windowEdge = Color(0xFF2B2E33);
-  static const Color panelHi = Color(0xFFFAFBFC);
-  static const Color panelLo = Color(0xFF646870);
-  static const Color bevelDark = Color(0xFF3A3D43);
+  static const Color windowEdge = Color(0xFF08090A);
+  static const Color panelHi = Color(0xFFF4F5F6);
+  static const Color panelLo = Color(0xFF6E7176);
+  static const Color bevelDark = Color(0xFF2A2C2F);
 
   // Text
-  static const Color textDark = Color(0xFF14161A);
-  static const Color textLight = Color(0xFFF4F6F8);
-  static const Color textDim = Color(0xFFB9BEC6);
+  static const Color textDark = Color(0xFF17191C);
+  static const Color textLight = Color(0xFFECEEF1);
+  static const Color textDim = Color(0xFF9CA2AA);
 
   // Display
-  static const Color screenTop = Color(0xFF101516);
-  static const Color screenMid = Color(0xFF060909);
-  static const Color screenBottom = Color(0xFF020303);
+  static const Color screenTop = Color(0xFF181B1F);
+  static const Color screenMid = Color(0xFF0C0E11);
+  static const Color screenBottom = Color(0xFF050607);
 
-  // Accents
-  static const Color green = Color(0xFF74FF4A);
-  static const Color greenGlow = Color(0xFF9DFF7A);
-  static const Color greenDim = Color(0xFF1B4A15);
-  static const Color teal = Color(0xFF8AEBD0);
-  static const Color gold = Color(0xFFE2BC45);
-  static const Color goldBright = Color(0xFFFFE07A);
-  static const Color goldDark = Color(0xFF6A5214);
-  static const Color yellow = Color(0xFFEDE84A);
-  static const Color red = Color(0xFFF55A3C);
-  static const Color orange = Color(0xFFFFA51F);
+  // Accents. The names are kept from the previous skin so every panel picks
+  // up the Bento palette: "green" is the Bento blue LED/accent, "gold" is the
+  // silver label colour.
+  static const Color green = Color(0xFF4FA3E8);
+  static const Color greenGlow = Color(0xFF9FD4FF);
+  static const Color greenDim = Color(0xFF1D3A52);
+  static const Color teal = Color(0xFFC3CBD4);
+  static const Color gold = Color(0xFFC6CBD1);
+  static const Color goldBright = Color(0xFFF4F6F8);
+  static const Color goldDark = Color(0xFF565A60);
+  static const Color yellow = Color(0xFFE6E9EC);
+  static const Color red = Color(0xFFF0644A);
+  static const Color orange = Color(0xFFFF9A1F);
   static const Color orangeDeep = Color(0xFFE8730A);
 
-  // Playlist selection
-  static const Color blueHi = Color(0xFF5C7BFF);
-  static const Color blue = Color(0xFF1F3FDE);
-  static const Color blueLo = Color(0xFF0B1E86);
+  /// Primary Bento blue accent.
+  static const Color accent = Color(0xFF4FA3E8);
+  static const Color accentBright = Color(0xFF9FD4FF);
+
+  // Playlist selection (Bento blue)
+  static const Color blueHi = Color(0xFF6FB3EE);
+  static const Color blue = Color(0xFF2E6EA8);
+  static const Color blueLo = Color(0xFF163D63);
 
   static const LinearGradient windowGradient = LinearGradient(
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
     colors: [
-      Color(0xFFE6E9ED),
-      Color(0xFFCDD1D7),
-      Color(0xFFB9BDC4),
-      Color(0xFFC4C8CE),
+      Color(0xFF383B40),
+      Color(0xFF282A2E),
+      Color(0xFF1C1E21),
+      Color(0xFF232529),
     ],
-    stops: [0.0, 0.3, 0.78, 1.0],
+    stops: [0.0, 0.28, 0.8, 1.0],
   );
 
   static const LinearGradient titleGradient = LinearGradient(
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
-    colors: [Color(0xFF15171A), Color(0xFF353A41), Color(0xFF1F2226)],
+    colors: [Color(0xFF3D4045), Color(0xFF26282C), Color(0xFF1B1D20)],
     stops: [0.0, 0.5, 1.0],
   );
 
@@ -66,62 +73,66 @@ class Skin {
   );
 }
 
-/// Raised metallic button surface (crisp square Winamp-style bevel).
+/// Raised silver Bento button surface (rounded, glossy bevel).
 BoxDecoration raisedDecoration({bool pressed = false}) {
-  final Color tl = pressed ? const Color(0xFF5F636B) : Skin.panelHi;
-  final Color br = pressed ? const Color(0xFFF3F4F5) : Skin.panelLo;
   return BoxDecoration(
+    borderRadius: BorderRadius.circular(4),
     gradient: LinearGradient(
       begin: Alignment.topCenter,
       end: Alignment.bottomCenter,
       colors: pressed
-          ? const [Color(0xFFA4A9B1), Color(0xFFC8CCD2)]
-          : const [Color(0xFFF1F3F5), Color(0xFFD2D6DB), Color(0xFFB3B8BF)],
-      stops: pressed ? null : const [0.0, 0.45, 1.0],
+          ? const [
+              Color(0xFF7F8B99),
+              Color(0xFFA9B4C0),
+              Color(0xFF8E99A6),
+            ]
+          : const [
+              Color(0xFFFFFFFF),
+              Color(0xFFE6E8EB),
+              Color(0xFFC4C7CC),
+              Color(0xFFA6AAB0),
+            ],
+      stops: pressed ? const [0.0, 0.5, 1.0] : const [0.0, 0.18, 0.72, 1.0],
     ),
-    border: Border(
-      top: BorderSide(color: tl, width: 1.5),
-      left: BorderSide(color: tl, width: 1.5),
-      right: BorderSide(color: br, width: 1.5),
-      bottom: BorderSide(color: br, width: 1.5),
+    border: Border.all(
+      color: pressed ? const Color(0xFF4C5866) : const Color(0xFF787C82),
+      width: 1,
     ),
+    boxShadow: pressed
+        ? null
+        : const [
+            BoxShadow(
+              color: Color(0x55000000),
+              blurRadius: 2,
+              offset: Offset(0, 1),
+            ),
+          ],
   );
 }
 
 /// Sunken groove / inset field surface.
-BoxDecoration insetDecoration({
-  Color? color,
-  Gradient? gradient,
-}) {
+BoxDecoration insetDecoration({Color? color, Gradient? gradient}) {
   return BoxDecoration(
-    color: gradient == null ? (color ?? const Color(0xFF3A3D43)) : null,
+    borderRadius: BorderRadius.circular(3),
+    color: gradient == null ? (color ?? const Color(0xFF101215)) : null,
     gradient: gradient,
-    border: Border(
-      top: BorderSide(color: const Color(0xFF2E3136), width: 1.5),
-      left: BorderSide(color: const Color(0xFF2E3136), width: 1.5),
-      right: BorderSide(color: const Color(0xFFEFF1F3), width: 1.5),
-      bottom: BorderSide(color: const Color(0xFFEFF1F3), width: 1.5),
-    ),
+    border: Border.all(color: const Color(0xFF2A2D31), width: 1),
   );
 }
 
 /// Black screen surface with a crisp inner border.
-BoxDecoration screenDecoration({double radius = 4}) {
+BoxDecoration screenDecoration({double radius = 6}) {
   return BoxDecoration(
     borderRadius: BorderRadius.circular(radius),
     gradient: Skin.screenGradient,
-    border: Border.all(color: const Color(0xFF1C1F22), width: 1.5),
+    border: Border.all(color: const Color(0xFF2B2E33), width: 1.5),
     boxShadow: const [
-      BoxShadow(
-        color: Color(0x66000000),
-        blurRadius: 3,
-        offset: Offset(0, 1),
-      ),
+      BoxShadow(color: Color(0x66000000), blurRadius: 3, offset: Offset(0, 1)),
     ],
   );
 }
 
-/// Common text styles for the remastered skin.
+/// Common text styles for the remastered Bento skin.
 class SkinText {
   SkinText._();
 
@@ -132,33 +143,33 @@ class SkinText {
   );
 
   static TextStyle button([double size = 14]) => base.copyWith(
-        fontSize: size,
-        fontWeight: FontWeight.w800,
-        letterSpacing: 0.3,
-        color: Skin.textDark,
-      );
+    fontSize: size,
+    fontWeight: FontWeight.w800,
+    letterSpacing: 0.3,
+    color: Skin.textDark,
+  );
 
   static TextStyle title([double size = 15]) => base.copyWith(
-        fontSize: size,
-        fontWeight: FontWeight.w800,
-        letterSpacing: 2.6,
-        color: Skin.textLight,
-        shadows: const [
-          Shadow(color: Color(0xCC000000), offset: Offset(0, 1), blurRadius: 1),
-        ],
-      );
+    fontSize: size,
+    fontWeight: FontWeight.w800,
+    letterSpacing: 2.2,
+    color: Skin.textLight,
+    shadows: const [
+      Shadow(color: Color(0xCC000000), offset: Offset(0, 1), blurRadius: 1),
+    ],
+  );
 
   static TextStyle label([double size = 13]) => base.copyWith(
-        fontSize: size,
-        fontWeight: FontWeight.w700,
-        letterSpacing: 0.2,
-        color: Skin.textLight,
-      );
+    fontSize: size,
+    fontWeight: FontWeight.w700,
+    letterSpacing: 0.2,
+    color: Skin.textLight,
+  );
 
   static TextStyle white([double size = 18]) => base.copyWith(
-        fontSize: size,
-        fontWeight: FontWeight.w700,
-        letterSpacing: 0.3,
-        color: const Color(0xFFF7F8F9),
-      );
+    fontSize: size,
+    fontWeight: FontWeight.w700,
+    letterSpacing: 0.3,
+    color: const Color(0xFFF7F8F9),
+  );
 }

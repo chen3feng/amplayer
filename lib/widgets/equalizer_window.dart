@@ -43,7 +43,11 @@ class EqualizerWindow extends StatelessWidget {
           onSelected: c.applyPreset,
         ),
         const SizedBox(width: 2),
-        titleButton(SkinIconType.close, c.toggleEqWindow, tooltip: 'Hide equalizer'),
+        titleButton(
+          SkinIconType.close,
+          c.toggleEqWindow,
+          tooltip: 'Hide equalizer',
+        ),
       ],
       child: Padding(
         padding: const EdgeInsets.fromLTRB(8, 8, 8, 6),
@@ -65,7 +69,7 @@ class EqualizerWindow extends StatelessWidget {
                       gradient: const LinearGradient(
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
-                        colors: [Color(0xFF0C1210), Color(0xFF030505)],
+                        colors: [Color(0xFF0E1013), Color(0xFF040506)],
                       ),
                     ),
                     child: ClipRRect(
@@ -89,8 +93,11 @@ class EqualizerWindow extends StatelessWidget {
                     ),
                     itemBuilder: (context) => [
                       for (final p in kEqPresets)
-                        skinMenuItem(p.name, p.name,
-                            checked: p.name == c.eqPresetName),
+                        skinMenuItem(
+                          p.name,
+                          p.name,
+                          checked: p.name == c.eqPresetName,
+                        ),
                     ],
                     onSelected: c.applyPreset,
                   ),
@@ -120,8 +127,12 @@ class EqualizerWindow extends StatelessWidget {
     );
   }
 
-  Widget _ledToggle(String label, bool value, VoidCallback onTap,
-      {double width = 58}) {
+  Widget _ledToggle(
+    String label,
+    bool value,
+    VoidCallback onTap, {
+    double width = 58,
+  }) {
     return SkinButton(
       width: width,
       height: 28,
@@ -212,7 +223,9 @@ const TextStyle _dbStyle = TextStyle(
   color: Skin.gold,
   height: 1.0,
   letterSpacing: 0.2,
-  shadows: [Shadow(color: Color(0x88000000), offset: Offset(0, 1), blurRadius: 1)],
+  shadows: [
+    Shadow(color: Color(0x88000000), offset: Offset(0, 1), blurRadius: 1),
+  ],
 );
 
 /// Green grid with a glowing response curve reflecting the current bands.
@@ -233,11 +246,11 @@ class EqGraphPainter extends CustomPainter {
     final h = size.height;
 
     final gridPaint = Paint()
-      ..color = const Color(0xFF1F7A2B)
+      ..color = const Color(0xFF24455E)
       ..strokeWidth = 1
       ..isAntiAlias = true;
     final gridBright = Paint()
-      ..color = const Color(0xFF2E9B3C)
+      ..color = const Color(0xFF356A8C)
       ..strokeWidth = 1
       ..isAntiAlias = true;
 
@@ -271,7 +284,7 @@ class EqGraphPainter extends CustomPainter {
     points.add(Offset(w, points.last.dy));
 
     final path = _smoothPath(points);
-    final color = enabled ? Skin.green : const Color(0xFF3F5A40);
+    final color = enabled ? Skin.green : const Color(0xFF3F4F5C);
 
     canvas.drawPath(
       path,
@@ -295,7 +308,7 @@ class EqGraphPainter extends CustomPainter {
     );
 
     if (enabled) {
-      final dot = Paint()..color = const Color(0xFFD9FFD0);
+      final dot = Paint()..color = const Color(0xFFD6EBFF);
       for (var i = 1; i < points.length - 1; i++) {
         canvas.drawCircle(points[i], 1.6, dot);
       }

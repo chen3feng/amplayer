@@ -307,17 +307,17 @@ Future<void> showAbout(BuildContext context) {
                 Text(
                   'AMPLAYER',
                   style: SkinText.title(20)
-                      .copyWith(color: Skin.textDark, shadows: const []),
+                      .copyWith(color: Skin.textLight, shadows: const []),
                 ),
                 const SizedBox(height: 4),
                 const Text(
-                  'A Winamp3-inspired player, remastered in Flutter',
+                  'A Winamp-inspired player, remastered in Flutter',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontFamily: 'BarlowSemiCondensed',
                     fontSize: 16,
                     fontWeight: FontWeight.w600,
-                    color: Skin.textDark,
+                    color: Skin.textLight,
                   ),
                 ),
                 const SizedBox(height: 10),

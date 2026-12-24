@@ -43,8 +43,8 @@ class _SkinButtonState extends State<SkinButton> {
       decoration: raisedDecoration(pressed: pressed),
       foregroundDecoration: _hover && !pressed && widget.onTap != null
           ? BoxDecoration(
-              borderRadius: BorderRadius.circular(3),
-              color: const Color(0x14FFFFFF),
+              borderRadius: BorderRadius.circular(4),
+              color: const Color(0x1FFFFFFF),
             )
           : null,
       child: widget.child == null
@@ -101,7 +101,7 @@ class GreenLed extends StatelessWidget {
         borderRadius: BorderRadius.circular(size * 0.24),
         color: on ? Skin.green : Skin.greenDim,
         border: Border.all(
-          color: on ? const Color(0xFF2C8A1D) : const Color(0xFF0B1D09),
+          color: on ? const Color(0xFF2C5F8A) : const Color(0xFF0B1A2A),
           width: 1,
         ),
         boxShadow: on
@@ -135,18 +135,10 @@ class TitleBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       height: 32,
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFFF0F2F5), Color(0xFFC7CBD1)],
-        ),
-        border: Border(
-          top: BorderSide(color: Skin.panelHi, width: 1.5),
-          left: BorderSide(color: Skin.panelHi, width: 1.5),
-          right: BorderSide(color: Skin.panelLo, width: 1.5),
-          bottom: BorderSide(color: Skin.panelLo, width: 1.5),
-        ),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(4),
+        gradient: Skin.titleGradient,
+        border: Border.all(color: const Color(0xFF101113), width: 1),
       ),
       child: Row(
         children: [
@@ -159,8 +151,8 @@ class TitleBar extends StatelessWidget {
                 height: 24,
                 decoration: BoxDecoration(
                   gradient: Skin.titleGradient,
-                  borderRadius: BorderRadius.circular(2),
-                  border: Border.all(color: const Color(0xFF0A0B0D), width: 1),
+                  borderRadius: BorderRadius.circular(3),
+                  border: Border.all(color: const Color(0xFF0B0C0E), width: 1),
                 ),
                 child: Row(
                   children: [
@@ -202,8 +194,8 @@ Widget _goldRule({required bool toRight}) {
       borderRadius: BorderRadius.circular(1.5),
       gradient: LinearGradient(
         colors: toRight
-            ? const [Color(0xFF4A3A0C), Skin.gold, Skin.goldBright]
-            : const [Skin.goldBright, Skin.gold, Color(0xFF4A3A0C)],
+            ? const [Color(0x004FA3E8), Skin.accent, Skin.accentBright]
+            : const [Skin.accentBright, Skin.accent, Color(0x004FA3E8)],
       ),
     ),
   );
@@ -253,14 +245,16 @@ class WinampWindow extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: 550,
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(8),
         gradient: Skin.windowGradient,
         border: Border.all(color: Skin.windowEdge, width: 2),
         boxShadow: const [
           BoxShadow(
             color: Color(0x99000000),
-            blurRadius: 12,
-            offset: Offset(0, 5),
+            blurRadius: 14,
+            offset: Offset(0, 6),
           ),
         ],
       ),
@@ -309,7 +303,7 @@ PopupMenuButton<String> skinMenu({
     elevation: 8,
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(3),
-      side: const BorderSide(color: Color(0xFF6A6F78)),
+      side: const BorderSide(color: Color(0xFF3C4046)),
     ),
     itemBuilder: itemBuilder,
     onSelected: onSelected,

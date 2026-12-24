@@ -76,7 +76,7 @@ class _SpectrumVisualizerState extends State<SpectrumVisualizer>
           final w3 = 0.5 + 0.5 * math.sin(t * 2.3 + i * 0.23 + 0.6);
           target =
               (0.14 + 0.86 * w1 * w2) * (0.45 + 0.55 * w3) * bassWeight * 1.9 +
-                  0.04;
+              0.04;
           target = target.clamp(0.03, 1.0);
         }
       }
@@ -133,11 +133,11 @@ class _SpectrumPainter extends CustomPainter {
       Offset(0, baseY),
       Offset(0, baseY - maxH),
       const [
-        Color(0xFF3CEB31),
-        Color(0xFF55F43C),
-        Color(0xFFE9E93C),
-        Color(0xFFF8C63A),
-        Color(0xFFF55134),
+        Color(0xFF8D98A6),
+        Color(0xFFC9D0D8),
+        Color(0xFFF0F3F6),
+        Color(0xFF9FD4FF),
+        Color(0xFF4FA3E8),
       ],
       const [0.0, 0.5, 0.78, 0.9, 1.0],
     );
@@ -164,7 +164,7 @@ class _SpectrumPainter extends CustomPainter {
             const Radius.circular(0.8),
           ),
           Paint()
-            ..color = const Color(0xFFF4F2C0)
+            ..color = const Color(0xFFBFE3FF)
                 .withValues(alpha: playing ? 0.95 : 0.45),
         );
       }
@@ -173,10 +173,10 @@ class _SpectrumPainter extends CustomPainter {
     // Baseline
     canvas.drawRect(
       Rect.fromLTWH(0, baseY, size.width, 1.5),
-      Paint()..color = const Color(0xFF2E7D2A),
+      Paint()..color = const Color(0xFF3B6A94),
     );
     // Faint reflection ticks under the baseline
-    final refl = Paint()..color = const Color(0x332E7D2A);
+    final refl = Paint()..color = const Color(0x333B6A94);
     for (var i = 0; i < n; i += 2) {
       final x = i * (barW + gap);
       canvas.drawRect(Rect.fromLTWH(x, baseY + 2.2, barW, 1.4), refl);

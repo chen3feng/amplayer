@@ -216,7 +216,7 @@ class _VolumeControl extends StatelessWidget {
             child: SkinIcon(
               c.muted ? SkinIconType.mute : SkinIconType.volume,
               size: 14,
-              color: c.muted ? const Color(0xFF1C5612) : Skin.textDark,
+              color: c.muted ? const Color(0xFF2C5F8A) : Skin.textDark,
             ),
           ),
           const SizedBox(width: 6),
@@ -468,7 +468,7 @@ class _ControlsRow extends StatelessWidget {
       child: SkinIcon(
         icon,
         size: 18,
-        color: active ? const Color(0xFF1C5612) : Skin.textDark,
+        color: active ? const Color(0xFF2C5F8A) : Skin.textDark,
       ),
     );
   }
