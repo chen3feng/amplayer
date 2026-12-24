@@ -409,8 +409,10 @@ class _SeekBarState extends State<SeekBar> {
           onHorizontalDragEnd: (_) => _commit(),
           onHorizontalDragCancel: _commit,
           child: SizedBox(
+            width: double.infinity,
             height: 22,
             child: CustomPaint(
+              size: Size(constraints.maxWidth, 22),
               painter: _SeekBarPainter(display, enabled: widget.enabled),
             ),
           ),
@@ -461,10 +463,31 @@ class _SeekBarPainter extends CustomPainter {
         ..strokeWidth = 1.2,
     );
 
-    // Thumb
+    // Played portion: Bento blue fill from the start to the thumb centre.
     const knobW = 30.0;
     const knobH = 22.0;
     final kx = value * (w - knobW);
+    final fillW = (kx + knobW / 2).clamp(0.0, w);
+    if (fillW > 2) {
+      final fillRect = Rect.fromLTWH(1.5, cy - 2.5, fillW - 1.5, 5);
+      final fillRRect = RRect.fromRectAndRadius(
+        fillRect,
+        const Radius.circular(2),
+      );
+      canvas.drawRRect(
+        fillRRect,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.centerLeft,
+            end: Alignment.centerRight,
+            colors: enabled
+                ? const [Skin.blueLo, Skin.green, Skin.greenGlow]
+                : const [Color(0xFF3A4046), Color(0xFF5C646D)],
+          ).createShader(Rect.fromLTWH(0, cy - 2.5, w, 5)),
+      );
+    }
+
+    // Thumb
     final knobRect = Rect.fromLTWH(kx, cy - knobH / 2, knobW, knobH);
     final knobRRect = RRect.fromRectAndRadius(
       knobRect,

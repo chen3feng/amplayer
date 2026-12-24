@@ -334,6 +334,39 @@ void main() {
     expect(s.targets.every((v) => v == 0), isTrue);
   });
 
+  testWidgets('Seek bar has a real width and seeks on tap', (tester) async {
+    final c = await _testController();
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    tester.view.physicalSize = const Size(1200, 800);
+    tester.view.devicePixelRatio = 1.0;
+    c.playlist.clear();
+    c.playlist.add(Track(
+      id: 'long',
+      title: 'Long',
+      artist: 'Artist',
+      path: '/music/long.mp3',
+      duration: const Duration(minutes: 4),
+    ));
+    c.playIndex(0);
+    await tester.pumpWidget(AmplayerApp(controller: c));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.takeException(), isNull);
+
+    final seekBar = find.byType(SeekBar);
+    expect(seekBar, findsOneWidget);
+    final size = tester.getSize(seekBar);
+    expect(size.width, greaterThan(200));
+    expect(size.height, greaterThan(10));
+
+    // Tapping the middle of the bar seeks to roughly half the track.
+    await tester.tapAt(tester.getCenter(seekBar));
+    await tester.pump();
+    expect(c.position.inSeconds, inInclusiveRange(110, 130));
+  });
+
   testWidgets('Volume slider and mute button update the controller', (tester) async {
     final c = await _testController();
     await tester.pumpWidget(
