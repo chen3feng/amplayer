@@ -1,5 +1,7 @@
 # amplayer
 
+[![CI](https://github.com/chen3feng/amplayer/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/chen3feng/amplayer/actions/workflows/ci.yml)
+
 A Winamp3-inspired music player, **remastered** in Flutter for **macOS, Windows, Linux and Android**, to reminisce about my youth.
 
 The classic three-window layout (Main Player, Equalizer, Playlist Editor) is rebuilt
