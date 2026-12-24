@@ -99,6 +99,10 @@ Each release ships packages for every platform:
 | `L` | Open files and play |
 | `Shift+L` | Open folder (adds every audio file recursively) |
 | `J` | Jump to track |
+| `↑` / `↓` (playlist focused) | Select previous / next track |
+| `PgUp` / `PgDn` (playlist focused) | Select one page up / down |
+| `Home` / `End` (playlist focused) | Select first / last track |
+| `Enter` (playlist focused) | Play selected track |
 | `Ctrl/Cmd+A` | Select all tracks |
 | `Ctrl/Cmd+I` | Invert selection |
 | `Alt+↑` / `Alt+↓` | Move selected tracks up / down |
@@ -109,6 +113,8 @@ Each release ships packages for every platform:
 | `F1` | Show the shortcut list |
 
 Shortcuts are suspended while typing in the playlist filter or a dialog field.
+Click the playlist track list to focus it; `↑`/`↓` then select tracks instead of
+changing the volume, and `Enter` plays the selected track.
 
 ## Run
 

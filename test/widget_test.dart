@@ -648,6 +648,82 @@ void main() {
     expect(find.text('KEYBOARD SHORTCUTS'), findsOneWidget);
   });
 
+  testWidgets('Playlist keyboard navigation selects and Enter plays',
+      (tester) async {
+    final c = await _testController();
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    for (var i = 1; i <= 19; i++) {
+      c.playlist.add(
+        Track(
+          id: 't$i',
+          title: 'Track $i',
+          artist: 'Artist',
+          path: '/music/$i.mp3',
+          duration: const Duration(seconds: 30),
+        ),
+      );
+    }
+    c.playIndex(0);
+    tester.view.physicalSize = const Size(1200, 800);
+    tester.view.devicePixelRatio = 1.0;
+    await tester.pumpWidget(AmplayerApp(controller: c));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.takeException(), isNull);
+
+    // Clicking a row focuses the playlist and plays it.
+    await tester.tap(find.byKey(const ValueKey('track_t1')));
+    await tester.pump();
+    expect(c.currentIndex, 1);
+    expect(c.selected, {1});
+
+    // Arrow keys move the selection without changing the volume.
+    final volumeBefore = c.volume;
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    expect(c.selected, {2});
+    expect(c.currentIndex, 1);
+    expect(c.volume, volumeBefore);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.pump();
+    expect(c.selected, {1});
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.pump();
+    expect(c.selected, {0});
+
+    // PageDown/PageUp jump a viewport page of full rows.
+    await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
+    await tester.pump();
+    expect(c.selected, {5});
+    await tester.sendKeyEvent(LogicalKeyboardKey.pageUp);
+    await tester.pump();
+    expect(c.selected, {0});
+
+    // End/Home jump to the last/first visible track.
+    await tester.sendKeyEvent(LogicalKeyboardKey.end);
+    await tester.pump();
+    expect(c.selected, {19});
+    await tester.sendKeyEvent(LogicalKeyboardKey.home);
+    await tester.pump();
+    expect(c.selected, {0});
+
+    // Enter plays the selected track.
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    expect(c.selected, {1});
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(c.currentIndex, 1);
+    expect(c.playing, isTrue);
+
+    // Keys still bubble to global shortcuts while the playlist is focused.
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pump();
+    expect(c.playing, isFalse);
+  });
+
   test('Theme defaults to Original and persists the Bento option', () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();

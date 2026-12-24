@@ -25,12 +25,108 @@ class PlaylistWindow extends StatefulWidget {
 class _PlaylistWindowState extends State<PlaylistWindow> {
   final ScrollController _scroll = ScrollController();
   final TextEditingController _filterCtrl = TextEditingController();
+  final FocusNode _listFocus = FocusNode(debugLabel: 'playlist-list');
+  int? _cursor;
+  bool _listFocused = false;
 
   @override
   void dispose() {
     _scroll.dispose();
+    _listFocus.dispose();
     _filterCtrl.dispose();
     super.dispose();
+  }
+
+  int? _effectiveCursor(PlayerController c) {
+    final cur = _cursor;
+    if (cur != null &&
+        cur >= 0 &&
+        cur < c.playlist.length &&
+        c.selected.contains(cur)) {
+      return cur;
+    }
+    if (c.currentIndex >= 0 &&
+        c.currentIndex < c.playlist.length &&
+        (c.selected.isEmpty || c.selected.contains(c.currentIndex))) {
+      return c.currentIndex;
+    }
+    for (final i in c.selected) {
+      if (i >= 0 && i < c.playlist.length) return i;
+    }
+    if (c.currentIndex >= 0 && c.currentIndex < c.playlist.length) {
+      return c.currentIndex;
+    }
+    return null;
+  }
+
+  int _pageSize() {
+    if (!_scroll.hasClients) return 6;
+    final viewport = _scroll.position.viewportDimension;
+    if (viewport <= 0) return 6;
+    return (viewport / 24).floor().clamp(1, 1000).toInt();
+  }
+
+  void _revealRow(PlayerController c, int trackIndex) {
+    if (!_scroll.hasClients) return;
+    final row = c.visibleIndices.indexOf(trackIndex);
+    if (row < 0) return;
+    final pos = _scroll.position;
+    if (!pos.hasViewportDimension) return;
+    const extent = 24.0;
+    final top = row * extent;
+    final bottom = top + extent;
+    double? target;
+    if (top < pos.pixels) {
+      target = top;
+    } else if (bottom > pos.pixels + pos.viewportDimension) {
+      target = bottom - pos.viewportDimension;
+    }
+    if (target == null) return;
+    _scroll.animateTo(
+      target.clamp(0.0, pos.maxScrollExtent),
+      duration: const Duration(milliseconds: 80),
+      curve: Curves.easeOut,
+    );
+  }
+
+  void _selectRow(PlayerController c, int trackIndex) {
+    setState(() => _cursor = trackIndex);
+    c.selectOnly(trackIndex);
+    _revealRow(c, trackIndex);
+  }
+
+  void _moveCursor(PlayerController c, int delta) {
+    final visible = c.visibleIndices;
+    if (visible.isEmpty) return;
+    final cur = _effectiveCursor(c);
+    var pos = cur == null ? -1 : visible.indexOf(cur);
+    if (pos < 0) {
+      pos = delta > 0 ? -1 : visible.length;
+    }
+    final next = (pos + delta).clamp(0, visible.length - 1);
+    _selectRow(c, visible[next]);
+  }
+
+  void _moveCursorToEdge(PlayerController c, {required bool first}) {
+    final visible = c.visibleIndices;
+    if (visible.isEmpty) return;
+    _selectRow(c, first ? visible.first : visible.last);
+  }
+
+  void _playSelected(PlayerController c) {
+    final cur = _effectiveCursor(c);
+    int? target;
+    if (cur != null && c.selected.contains(cur)) {
+      target = cur;
+    } else if (c.selected.isNotEmpty) {
+      final visible = c.visibleIndices;
+      final visibleSel = visible.where(c.selected.contains);
+      target = visibleSel.isNotEmpty ? visibleSel.first : c.selected.first;
+    }
+    if (target == null || target < 0 || target >= c.playlist.length) return;
+    setState(() => _cursor = target);
+    c.playIndex(target);
+    _revealRow(c, target);
   }
 
   @override
@@ -87,16 +183,57 @@ class _PlaylistWindowState extends State<PlaylistWindow> {
   }
 
   Widget _listBox(PlayerController c, List<int> visible) {
-    return Container(
-      decoration: insetDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Skin.playlistBg[0], Skin.playlistBg[1]],
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.arrowUp): () =>
+            _moveCursor(c, -1),
+        const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
+            _moveCursor(c, 1),
+        const SingleActivator(LogicalKeyboardKey.pageUp): () =>
+            _moveCursor(c, -_pageSize()),
+        const SingleActivator(LogicalKeyboardKey.pageDown): () =>
+            _moveCursor(c, _pageSize()),
+        const SingleActivator(LogicalKeyboardKey.home): () =>
+            _moveCursorToEdge(c, first: true),
+        const SingleActivator(LogicalKeyboardKey.end): () =>
+            _moveCursorToEdge(c, first: false),
+        const SingleActivator(LogicalKeyboardKey.enter): () =>
+            _playSelected(c),
+        const SingleActivator(LogicalKeyboardKey.numpadEnter): () =>
+            _playSelected(c),
+      },
+      child: Focus(
+        focusNode: _listFocus,
+        onFocusChange: (focused) {
+          if (focused != _listFocused && mounted) {
+            setState(() => _listFocused = focused);
+          }
+        },
+        child: Listener(
+          behavior: HitTestBehavior.translucent,
+          onPointerDown: (_) => _listFocus.requestFocus(),
+          child: Container(
+            foregroundDecoration: _listFocused
+                ? BoxDecoration(
+                    borderRadius: BorderRadius.circular(3),
+                    border: Border.all(
+                      color: Skin.blueHi.withValues(alpha: 0.75),
+                      width: 1,
+                    ),
+                  )
+                : null,
+            decoration: insetDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Skin.playlistBg[0], Skin.playlistBg[1]],
+              ),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: visible.isEmpty ? _emptyState(c) : _trackList(c, visible),
+          ),
         ),
       ),
-      clipBehavior: Clip.antiAlias,
-      child: visible.isEmpty ? _emptyState(c) : _trackList(c, visible),
     );
   }
 
@@ -167,10 +304,13 @@ class _PlaylistWindowState extends State<PlaylistWindow> {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () {
+          _listFocus.requestFocus();
           final kb = HardwareKeyboard.instance;
           if (kb.isControlPressed || kb.isMetaPressed || kb.isShiftPressed) {
             c.toggleSelect(i);
+            setState(() => _cursor = i);
           } else {
+            setState(() => _cursor = i);
             c.playIndex(i);
           }
         },
