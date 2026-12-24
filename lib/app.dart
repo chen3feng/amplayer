@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import 'skin.dart';
 import 'state/player_controller.dart';
 import 'widgets/equalizer_window.dart';
 import 'widgets/keyboard_shortcuts.dart';
@@ -19,15 +20,15 @@ class AmplayerApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         brightness: Brightness.dark,
-        scaffoldBackgroundColor: const Color(0xFF101317),
+        scaffoldBackgroundColor: Skin.screenMid,
         fontFamily: 'BarlowSemiCondensed',
         useMaterial3: true,
         splashFactory: NoSplash.splashFactory,
         highlightColor: Colors.transparent,
         hoverColor: Colors.transparent,
-        textSelectionTheme: const TextSelectionThemeData(
+        textSelectionTheme: TextSelectionThemeData(
           cursorColor: Colors.white,
-          selectionColor: Color(0x553F6FFF),
+          selectionColor: Skin.blueHi.withValues(alpha: 0.35),
         ),
       ),
       home: PlayerHome(controller: controller),
@@ -55,18 +56,14 @@ class PlayerHome extends StatelessWidget {
         return AppShortcuts(
           c: c,
           child: Scaffold(
-            backgroundColor: const Color(0xFF0C0E11),
+            backgroundColor: Skin.screenMid,
             body: Container(
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 gradient: RadialGradient(
-                  center: Alignment(0, -0.25),
+                  center: const Alignment(0, -0.25),
                   radius: 1.15,
-                  colors: [
-                    Color(0xFF272C35),
-                    Color(0xFF12151A),
-                    Color(0xFF08090B),
-                  ],
-                  stops: [0.0, 0.55, 1.0],
+                  colors: Skin.appBg,
+                  stops: const [0.0, 0.55, 1.0],
                 ),
               ),
               child: SafeArea(

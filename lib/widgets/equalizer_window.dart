@@ -66,10 +66,10 @@ class EqualizerWindow extends StatelessWidget {
                     width: 196,
                     height: 52,
                     decoration: insetDecoration(
-                      gradient: const LinearGradient(
+                      gradient: LinearGradient(
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
-                        colors: [Color(0xFF0E1013), Color(0xFF040506)],
+                        colors: [Skin.eqGraphBg[0], Skin.eqGraphBg[1]],
                       ),
                     ),
                     child: ClipRRect(
@@ -175,7 +175,7 @@ class EqualizerWindow extends StatelessWidget {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  children: const [
+                  children: [
                     Text('+20db', style: _dbStyle),
                     Text('+0db', style: _dbStyle),
                     Text('-20db', style: _dbStyle),
@@ -216,14 +216,14 @@ class EqualizerWindow extends StatelessWidget {
   }
 }
 
-const TextStyle _dbStyle = TextStyle(
+TextStyle get _dbStyle => TextStyle(
   fontFamily: 'BarlowSemiCondensed',
   fontSize: 13,
   fontWeight: FontWeight.w700,
   color: Skin.gold,
   height: 1.0,
   letterSpacing: 0.2,
-  shadows: [
+  shadows: const [
     Shadow(color: Color(0x88000000), offset: Offset(0, 1), blurRadius: 1),
   ],
 );
@@ -233,12 +233,14 @@ class EqGraphPainter extends CustomPainter {
   final List<double> bands;
   final double preamp;
   final bool enabled;
+  final SkinPalette palette;
 
   EqGraphPainter({
     required this.bands,
     required this.preamp,
     required this.enabled,
-  });
+    SkinPalette? palette,
+  }) : palette = palette ?? Skin.palette;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -246,11 +248,11 @@ class EqGraphPainter extends CustomPainter {
     final h = size.height;
 
     final gridPaint = Paint()
-      ..color = const Color(0xFF24455E)
+      ..color = palette.eqGrid
       ..strokeWidth = 1
       ..isAntiAlias = true;
     final gridBright = Paint()
-      ..color = const Color(0xFF356A8C)
+      ..color = palette.eqGridBright
       ..strokeWidth = 1
       ..isAntiAlias = true;
 
@@ -284,7 +286,7 @@ class EqGraphPainter extends CustomPainter {
     points.add(Offset(w, points.last.dy));
 
     final path = _smoothPath(points);
-    final color = enabled ? Skin.green : const Color(0xFF3F4F5C);
+    final color = enabled ? palette.green : palette.eqCurveDisabled;
 
     canvas.drawPath(
       path,
@@ -308,7 +310,7 @@ class EqGraphPainter extends CustomPainter {
     );
 
     if (enabled) {
-      final dot = Paint()..color = const Color(0xFFD6EBFF);
+      final dot = Paint()..color = palette.eqCurveDot;
       for (var i = 1; i < points.length - 1; i++) {
         canvas.drawCircle(points[i], 1.6, dot);
       }
@@ -329,7 +331,11 @@ class EqGraphPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant EqGraphPainter old) {
-    if (old.enabled != enabled || old.preamp != preamp) return true;
+    if (old.enabled != enabled ||
+        old.preamp != preamp ||
+        old.palette != palette) {
+      return true;
+    }
     if (old.bands.length != bands.length) return true;
     for (var i = 0; i < bands.length; i++) {
       if (old.bands[i] != bands[i]) return true;

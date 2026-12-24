@@ -101,7 +101,7 @@ class GreenLed extends StatelessWidget {
         borderRadius: BorderRadius.circular(size * 0.24),
         color: on ? Skin.green : Skin.greenDim,
         border: Border.all(
-          color: on ? const Color(0xFF2C5F8A) : const Color(0xFF0B1A2A),
+          color: on ? Skin.ledBorderOn : Skin.ledBorderOff,
           width: 1,
         ),
         boxShadow: on
@@ -138,7 +138,7 @@ class TitleBar extends StatelessWidget {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(4),
         gradient: Skin.titleGradient,
-        border: Border.all(color: const Color(0xFF101113), width: 1),
+        border: Border.all(color: Skin.titleBarBorder, width: 1),
       ),
       child: Row(
         children: [
@@ -152,7 +152,7 @@ class TitleBar extends StatelessWidget {
                 decoration: BoxDecoration(
                   gradient: Skin.titleGradient,
                   borderRadius: BorderRadius.circular(3),
-                  border: Border.all(color: const Color(0xFF0B0C0E), width: 1),
+                  border: Border.all(color: Skin.titleInnerBorder, width: 1),
                 ),
                 child: Row(
                   children: [
@@ -194,8 +194,16 @@ Widget _goldRule({required bool toRight}) {
       borderRadius: BorderRadius.circular(1.5),
       gradient: LinearGradient(
         colors: toRight
-            ? const [Color(0x004FA3E8), Skin.accent, Skin.accentBright]
-            : const [Skin.accentBright, Skin.accent, Color(0x004FA3E8)],
+            ? [
+                Skin.titleRule.withValues(alpha: 0),
+                Skin.titleRule,
+                Skin.titleRuleBright,
+              ]
+            : [
+                Skin.titleRuleBright,
+                Skin.titleRule,
+                Skin.titleRule.withValues(alpha: 0),
+              ],
       ),
     ),
   );
@@ -215,7 +223,7 @@ Widget titleButton(
       height: 26,
       onTap: onTap,
       tooltip: tooltip,
-      child: SkinIcon(icon, size: 14, color: color ?? Skin.textDark),
+      child: SkinIcon(icon, size: 14, color: color ?? Skin.onButton),
     ),
   );
 }
@@ -270,14 +278,14 @@ class WinampWindow extends StatelessWidget {
             ],
           ),
           if (showGrip)
-            const Positioned(
+            Positioned(
               right: 2,
               bottom: 2,
               child: IgnorePointer(
                 child: SkinIcon(
                   SkinIconType.grip,
                   size: 16,
-                  color: Color(0x9943474E),
+                  color: Skin.textDim.withValues(alpha: 0.6),
                 ),
               ),
             ),
@@ -298,12 +306,12 @@ PopupMenuButton<String> skinMenu({
     tooltip: tooltip,
     padding: EdgeInsets.zero,
     position: PopupMenuPosition.under,
-    color: const Color(0xFF23262B),
+    color: Skin.menuBg,
     surfaceTintColor: Colors.transparent,
     elevation: 8,
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(3),
-      side: const BorderSide(color: Color(0xFF3C4046)),
+      side: BorderSide(color: Skin.menuBorder),
     ),
     itemBuilder: itemBuilder,
     onSelected: onSelected,
@@ -327,7 +335,7 @@ PopupMenuItem<String> skinMenuItem(
         SizedBox(
           width: 20,
           child: checked
-              ? const Text(
+              ? Text(
                   '•',
                   style: TextStyle(color: Skin.gold, fontSize: 18, height: 1.0),
                 )
@@ -413,7 +421,11 @@ class _SeekBarState extends State<SeekBar> {
             height: 22,
             child: CustomPaint(
               size: Size(constraints.maxWidth, 22),
-              painter: _SeekBarPainter(display, enabled: widget.enabled),
+              painter: _SeekBarPainter(
+                display,
+                enabled: widget.enabled,
+                palette: Skin.palette,
+              ),
             ),
           ),
         );
@@ -425,8 +437,15 @@ class _SeekBarState extends State<SeekBar> {
 class _SeekBarPainter extends CustomPainter {
   final double value;
   final bool enabled;
+  final SkinPalette palette;
 
-  _SeekBarPainter(this.value, {required this.enabled});
+  _SeekBarPainter(this.value, {required this.enabled, required this.palette});
+
+  List<Color> _knobColors() => enabled
+      ? palette.knobGradient
+      : palette.knobGradient
+            .map((c) => Color.lerp(c, palette.mutedFill[1], 0.35)!)
+            .toList();
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -442,10 +461,10 @@ class _SeekBarPainter extends CustomPainter {
     canvas.drawRRect(
       grooveRRect,
       Paint()
-        ..shader = const LinearGradient(
+        ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0xFF33363B), Color(0xFF555A62), Color(0xFF464A51)],
+          colors: palette.seekGroove,
         ).createShader(grooveRect),
     );
     canvas.drawRRect(
@@ -453,13 +472,13 @@ class _SeekBarPainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1
-        ..color = const Color(0xFF26292D),
+        ..color = palette.sliderGrooveBorder,
     );
     canvas.drawLine(
       Offset(2, cy + 4.6),
       Offset(w - 2, cy + 4.6),
       Paint()
-        ..color = const Color(0xCCF3F5F7)
+        ..color = palette.sliderHighlight.withValues(alpha: 0.8)
         ..strokeWidth = 1.2,
     );
 
@@ -480,9 +499,7 @@ class _SeekBarPainter extends CustomPainter {
           ..shader = LinearGradient(
             begin: Alignment.centerLeft,
             end: Alignment.centerRight,
-            colors: enabled
-                ? const [Skin.blueLo, Skin.green, Skin.greenGlow]
-                : const [Color(0xFF3A4046), Color(0xFF5C646D)],
+            colors: enabled ? palette.seekFill : palette.seekFillDisabled,
           ).createShader(Rect.fromLTWH(0, cy - 2.5, w, 5)),
       );
     }
@@ -506,9 +523,7 @@ class _SeekBarPainter extends CustomPainter {
         ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: enabled
-              ? const [Color(0xFFF6F7F9), Color(0xFFD4D8DD), Color(0xFFB2B7BE)]
-              : const [Color(0xFFD9DCE0), Color(0xFFB8BCC2), Color(0xFF9EA3AA)],
+          colors: _knobColors(),
           stops: const [0.0, 0.5, 1.0],
         ).createShader(knobRect),
     );
@@ -517,11 +532,11 @@ class _SeekBarPainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.2
-        ..color = const Color(0xFF4B4F57),
+        ..color = palette.knobBorder,
     );
     // Thumb grip line
     final gripPaint = Paint()
-      ..color = const Color(0xFF545961)
+      ..color = palette.knobGrip
       ..strokeWidth = 2.4
       ..strokeCap = StrokeCap.round;
     canvas.drawLine(Offset(kx + 6, cy), Offset(kx + knobW - 6, cy), gripPaint);
@@ -529,14 +544,14 @@ class _SeekBarPainter extends CustomPainter {
       Offset(kx + 7, cy + 2.6),
       Offset(kx + knobW - 7, cy + 2.6),
       Paint()
-        ..color = const Color(0xCCFFFFFF)
+        ..color = palette.knobGripHighlight.withValues(alpha: 0.8)
         ..strokeWidth = 1,
     );
   }
 
   @override
   bool shouldRepaint(covariant _SeekBarPainter old) =>
-      old.value != value || old.enabled != enabled;
+      old.value != value || old.enabled != enabled || old.palette != palette;
 }
 
 /// Vertical equalizer fader.
@@ -594,7 +609,11 @@ class _VerticalSliderState extends State<VerticalSlider> {
             width: constraints.maxWidth,
             height: constraints.maxHeight,
             child: CustomPaint(
-              painter: _VSliderPainter(t: t, enabled: widget.enabled),
+              painter: _VSliderPainter(
+                t: t,
+                enabled: widget.enabled,
+                palette: Skin.palette,
+              ),
             ),
           ),
         );
@@ -606,8 +625,19 @@ class _VerticalSliderState extends State<VerticalSlider> {
 class _VSliderPainter extends CustomPainter {
   final double t;
   final bool enabled;
+  final SkinPalette palette;
 
-  _VSliderPainter({required this.t, required this.enabled});
+  _VSliderPainter({
+    required this.t,
+    required this.enabled,
+    required this.palette,
+  });
+
+  List<Color> _knobColors() => enabled
+      ? palette.knobGradient
+      : palette.knobGradient
+            .map((c) => Color.lerp(c, palette.mutedFill[1], 0.35)!)
+            .toList();
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -623,16 +653,11 @@ class _VSliderPainter extends CustomPainter {
     canvas.drawRRect(
       grooveRRect,
       Paint()
-        ..shader = const LinearGradient(
+        ..shader = LinearGradient(
           begin: Alignment.centerLeft,
           end: Alignment.centerRight,
-          colors: [
-            Color(0xFF26292D),
-            Color(0xFF4E525A),
-            Color(0xFF3B3E44),
-            Color(0xFF5A5F67),
-          ],
-          stops: [0.0, 0.45, 0.75, 1.0],
+          colors: palette.sliderGroove,
+          stops: const [0.0, 0.45, 0.75, 1.0],
         ).createShader(grooveRect),
     );
     canvas.drawRRect(
@@ -640,14 +665,14 @@ class _VSliderPainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1
-        ..color = const Color(0xFF23262A),
+        ..color = palette.sliderGrooveBorder,
     );
     // Right-side highlight next to the groove
     canvas.drawLine(
       Offset(cx + 6.2, 6),
       Offset(cx + 6.2, h - 6),
       Paint()
-        ..color = const Color(0xCCF4F6F8)
+        ..color = palette.sliderHighlight.withValues(alpha: 0.8)
         ..strokeWidth = 1.2,
     );
 
@@ -673,9 +698,7 @@ class _VSliderPainter extends CustomPainter {
         ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: enabled
-              ? const [Color(0xFFF7F8FA), Color(0xFFD6DADF), Color(0xFFB0B5BC)]
-              : const [Color(0xFFDADDE1), Color(0xFFB9BDC3), Color(0xFF9DA2A9)],
+          colors: _knobColors(),
           stops: const [0.0, 0.5, 1.0],
         ).createShader(knobRect),
     );
@@ -684,7 +707,7 @@ class _VSliderPainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.2
-        ..color = const Color(0xFF4B4F57),
+        ..color = palette.knobBorder,
     );
 
     // Center groove line on the thumb
@@ -693,7 +716,7 @@ class _VSliderPainter extends CustomPainter {
       Offset(cx - knobW / 2 + 5, midY),
       Offset(cx + knobW / 2 - 5, midY),
       Paint()
-        ..color = const Color(0xFF50555D)
+        ..color = palette.knobGrip
         ..strokeWidth = 2.4
         ..strokeCap = StrokeCap.round,
     );
@@ -701,14 +724,14 @@ class _VSliderPainter extends CustomPainter {
       Offset(cx - knobW / 2 + 6, midY + 2.6),
       Offset(cx + knobW / 2 - 6, midY + 2.6),
       Paint()
-        ..color = const Color(0xCCFFFFFF)
+        ..color = palette.knobGripHighlight.withValues(alpha: 0.8)
         ..strokeWidth = 1,
     );
   }
 
   @override
   bool shouldRepaint(covariant _VSliderPainter old) =>
-      old.t != t || old.enabled != enabled;
+      old.t != t || old.enabled != enabled || old.palette != palette;
 }
 
 /// Compact horizontal volume slider for the main window.
@@ -754,7 +777,11 @@ class _VolumeSliderState extends State<VolumeSlider> {
           child: SizedBox(
             height: 22,
             child: CustomPaint(
-              painter: _VolumeSliderPainter(v, muted: widget.muted),
+              painter: _VolumeSliderPainter(
+                v,
+                muted: widget.muted,
+                palette: Skin.palette,
+              ),
             ),
           ),
         );
@@ -766,8 +793,13 @@ class _VolumeSliderState extends State<VolumeSlider> {
 class _VolumeSliderPainter extends CustomPainter {
   final double value;
   final bool muted;
+  final SkinPalette palette;
 
-  _VolumeSliderPainter(this.value, {required this.muted});
+  _VolumeSliderPainter(
+    this.value, {
+    required this.muted,
+    required this.palette,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -779,13 +811,13 @@ class _VolumeSliderPainter extends CustomPainter {
     // Recessed groove
     final groove = Rect.fromLTWH(0, cy - 3, w, 6);
     final gr = RRect.fromRectAndRadius(groove, const Radius.circular(2));
-    canvas.drawRRect(gr, Paint()..color = const Color(0xFF15181B));
+    canvas.drawRRect(gr, Paint()..color = palette.volumeGroove);
     canvas.drawRRect(
       gr,
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1
-        ..color = const Color(0xFF3A3E44),
+        ..color = palette.volumeGrooveBorder,
     );
 
     // Level fill
@@ -800,8 +832,8 @@ class _VolumeSliderPainter extends CustomPainter {
         Paint()
           ..shader = LinearGradient(
             colors: muted
-                ? const [Color(0xFF4A4F56), Color(0xFF6A7078)]
-                : const [Skin.greenDim, Skin.green],
+                ? palette.mutedFill
+                : [palette.greenDim, palette.green],
           ).createShader(Rect.fromLTWH(0, cy - 2, w, 4)),
       );
     }
@@ -821,11 +853,11 @@ class _VolumeSliderPainter extends CustomPainter {
     canvas.drawRRect(
       kr,
       Paint()
-        ..shader = const LinearGradient(
+        ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0xFFF6F7F9), Color(0xFFD4D8DD), Color(0xFFB2B7BE)],
-          stops: [0.0, 0.5, 1.0],
+          colors: palette.knobGradient,
+          stops: const [0.0, 0.5, 1.0],
         ).createShader(Rect.fromLTWH(kx, cy - knobH / 2, knobW, knobH)),
     );
     canvas.drawRRect(
@@ -833,11 +865,11 @@ class _VolumeSliderPainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.1
-        ..color = const Color(0xFF4B4F57),
+        ..color = palette.knobBorder,
     );
   }
 
   @override
   bool shouldRepaint(covariant _VolumeSliderPainter old) =>
-      old.value != value || old.muted != muted;
+      old.value != value || old.muted != muted || old.palette != palette;
 }

@@ -5,9 +5,10 @@
 A Winamp-inspired music player, **remastered** in Flutter for **macOS, Windows, Linux and Android**, to reminisce about my youth.
 
 The classic three-window layout (Main Player, Equalizer, Playlist Editor) is rebuilt
-with crisp vector graphics and anti-aliased typography, skinned in the spirit of the
-Winamp 5.9 **Bento** look: dark graphite panels, rounded silver buttons, a white
-display, blue accents and the orange lightning bolt.
+with crisp vector graphics and anti-aliased typography. The default palette recalls
+the classic Winamp3 / NeoAmp look — indigo panels, steel blue-grey buttons, a green
+LCD and gold faders — and the dark graphite **Bento** look (silver buttons, white
+display, blue accents) is available as a switchable theme from the main menu.
 
 ## Download
 
@@ -30,9 +31,11 @@ Each release ships packages for every platform:
 
 ## Features
 
-- **Bento remastered skin** — dark graphite panels, rounded silver buttons,
-  white seven-segment display, blue LED indicators and accents, orange
-  lightning bolt. The main window title bar is branded **AMPLAYER**.
+- **Two switchable skins** — **Original** (default): indigo panels, steel buttons,
+  green seven-segment LCD, gold faders/knobs and blue playlist selection; and
+  **Bento**: dark graphite panels, silver buttons, white display and blue accents.
+  Pick either from the main menu (W → Theme); the choice is persisted. The main
+  window title bar is branded **AMPLAYER**.
 - **Main Player**
   - Seven-segment elapsed-time display
   - Track title with duration and real bitrate / mono-stereo / sample-rate line
@@ -69,8 +72,8 @@ Each release ships packages for every platform:
   playing when the app is backgrounded and exposes play / pause / prev / next /
   stop / seek in the notification and on the lock screen.
 - **Persistence** — playlist (with metadata), current index, volume, mute,
-  shuffle/repeat, EQ settings and panel visibility are saved with
-  `shared_preferences`.
+  shuffle/repeat, EQ settings, panel visibility and the selected theme are saved
+  with `shared_preferences`.
 - **Built-in demo track** — a generated retro synth loop plays on first launch.
 - **Auto-adaptive layout** — the stage is designed at a 2× resolution and uniformly
   scaled to fit any screen:
@@ -96,13 +99,13 @@ Each release ships packages for every platform:
 | `L` | Open files and play |
 | `Shift+L` | Open folder (adds every audio file recursively) |
 | `J` | Jump to track |
-| `Ctrl+A` | Select all tracks |
-| `Ctrl+I` | Invert selection |
+| `Ctrl/Cmd+A` | Select all tracks |
+| `Ctrl/Cmd+I` | Invert selection |
 | `Alt+↑` / `Alt+↓` | Move selected tracks up / down |
 | `Delete` | Remove selected tracks |
-| `Ctrl+Shift+1` | Show all panels |
-| `Ctrl+Shift+2` | Toggle Equalizer |
-| `Ctrl+Shift+3` | Toggle Playlist Editor |
+| `Ctrl/Cmd+Shift+1` | Show all panels |
+| `Ctrl/Cmd+Shift+2` | Toggle Equalizer |
+| `Ctrl/Cmd+Shift+3` | Toggle Playlist Editor |
 | `F1` | Show the shortcut list |
 
 Shortcuts are suspended while typing in the playlist filter or a dialog field.
@@ -139,7 +142,7 @@ with all four packages attached.
 lib/
   main.dart                  entry point (initializes Android media session)
   app.dart                   app theme + adaptive scaling stage
-  skin.dart                  remastered palette, decorations, text styles
+  skin.dart                  theme palettes (Original, Bento), decorations, text styles
   models/track.dart          track model + metadata fields
   state/player_controller.dart  SoLoud playback, real EQ, playlist, persistence
   state/spectrum_data.dart   FFT bins -> log-spaced visualizer bars

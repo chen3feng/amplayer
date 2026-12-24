@@ -27,6 +27,13 @@ class _AppShortcutsState extends State<AppShortcuts> {
     super.initState();
     FocusManager.instance.addListener(_onFocusChange);
     _typing = _isTyping();
+    // Make sure the stage owns focus as soon as the window appears so
+    // single-key shortcuts work without clicking the window first.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final p = FocusManager.instance.primaryFocus;
+      if (p == null || p is FocusScopeNode) _stageFocus.requestFocus();
+    });
   }
 
   @override
@@ -89,7 +96,11 @@ class _AppShortcutsState extends State<AppShortcuts> {
             c.setVolume(c.volume - 0.05),
         const SingleActivator(LogicalKeyboardKey.keyA, control: true):
             c.selectAllVisible,
+        const SingleActivator(LogicalKeyboardKey.keyA, meta: true):
+            c.selectAllVisible,
         const SingleActivator(LogicalKeyboardKey.keyI, control: true):
+            c.invertSelection,
+        const SingleActivator(LogicalKeyboardKey.keyI, meta: true):
             c.invertSelection,
         const SingleActivator(LogicalKeyboardKey.arrowUp, alt: true): () =>
             c.moveSelection(-1),
@@ -102,13 +113,28 @@ class _AppShortcutsState extends State<AppShortcuts> {
           shift: true,
         ): c.showAllPanels,
         const SingleActivator(
+          LogicalKeyboardKey.digit1,
+          meta: true,
+          shift: true,
+        ): c.showAllPanels,
+        const SingleActivator(
           LogicalKeyboardKey.digit2,
           control: true,
           shift: true,
         ): c.toggleEqWindow,
         const SingleActivator(
+          LogicalKeyboardKey.digit2,
+          meta: true,
+          shift: true,
+        ): c.toggleEqWindow,
+        const SingleActivator(
           LogicalKeyboardKey.digit3,
           control: true,
+          shift: true,
+        ): c.togglePlaylistWindow,
+        const SingleActivator(
+          LogicalKeyboardKey.digit3,
+          meta: true,
           shift: true,
         ): c.togglePlaylistWindow,
         const SingleActivator(LogicalKeyboardKey.f1): () =>

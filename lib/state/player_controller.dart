@@ -7,6 +7,7 @@ import 'package:flutter_soloud/flutter_soloud.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/track.dart';
+import '../skin.dart';
 import '../utils/metadata.dart';
 import 'spectrum_data.dart';
 
@@ -118,6 +119,9 @@ class PlayerController extends ChangeNotifier {
 
   final SharedPreferences _prefs;
 
+  /// Active colour scheme; persisted across launches.
+  AppTheme theme = AppTheme.original;
+
   final List<Track> playlist = [];
   int currentIndex = -1;
   bool playing = false;
@@ -226,6 +230,10 @@ class PlayerController extends ChangeNotifier {
     eqPresetName = _prefs.getString('eqPreset') ?? 'Flat';
     showEq = _prefs.getBool('showEq') ?? true;
     showPlaylist = _prefs.getBool('showPlaylist') ?? true;
+    theme = _prefs.getString('theme') == AppTheme.bento.name
+        ? AppTheme.bento
+        : AppTheme.original;
+    Skin.applyTheme(theme);
     playlistName = _prefs.getString('playlistName') ?? 'PLAYLIST 001';
     if (currentIndex >= 0) selected.add(currentIndex);
     duration = currentTrack?.duration ?? Duration.zero;
@@ -640,6 +648,14 @@ class PlayerController extends ChangeNotifier {
   }
 
   /// Restores all panels (Main Player, Equalizer and Playlist Editor).
+  void setTheme(AppTheme t) {
+    if (theme == t) return;
+    theme = t;
+    _prefs.setString('theme', t.name);
+    Skin.applyTheme(t);
+    notifyListeners();
+  }
+
   void showAllPanels() {
     showEq = true;
     showPlaylist = true;

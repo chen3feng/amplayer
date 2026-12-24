@@ -1,18 +1,20 @@
 import 'package:flutter/material.dart';
 
+import '../skin.dart';
+
 /// High-resolution seven-segment display used for the elapsed time.
 class SevenSegmentDisplay extends StatelessWidget {
   final String text;
   final double height;
-  final Color color;
-  final Color dimColor;
+  final Color? color;
+  final Color? dimColor;
 
   const SevenSegmentDisplay({
     super.key,
     required this.text,
     this.height = 42,
-    this.color = const Color(0xFFF8FAFB),
-    this.dimColor = const Color(0xFF14181A),
+    this.color,
+    this.dimColor,
   });
 
   @override
@@ -42,8 +44,8 @@ class SevenSegmentDisplay extends StatelessWidget {
         painter: _SevenSegPainter(
           text: text,
           h: height,
-          color: color,
-          dim: dimColor,
+          color: color ?? Skin.displayColor,
+          dim: dimColor ?? Skin.displayDim,
         ),
       ),
     );
@@ -126,19 +128,27 @@ class _SevenSegPainter extends CustomPainter {
       final vh = mid - t / 2;
       final segments = <String, RRect>{
         'a': RRect.fromRectAndRadius(
-            Rect.fromLTWH(x + t / 2, 0, w - t, t), radius),
+          Rect.fromLTWH(x + t / 2, 0, w - t, t),
+          radius,
+        ),
         'g': RRect.fromRectAndRadius(
-            Rect.fromLTWH(x + t / 2, mid, w - t, t), radius),
+          Rect.fromLTWH(x + t / 2, mid, w - t, t),
+          radius,
+        ),
         'd': RRect.fromRectAndRadius(
-            Rect.fromLTWH(x + t / 2, h - t, w - t, t), radius),
-        'f': RRect.fromRectAndRadius(
-            Rect.fromLTWH(x, t / 2, t, vh), radius),
+          Rect.fromLTWH(x + t / 2, h - t, w - t, t),
+          radius,
+        ),
+        'f': RRect.fromRectAndRadius(Rect.fromLTWH(x, t / 2, t, vh), radius),
         'b': RRect.fromRectAndRadius(
-            Rect.fromLTWH(x + w - t, t / 2, t, vh), radius),
-        'e': RRect.fromRectAndRadius(
-            Rect.fromLTWH(x, mid + t, t, vh), radius),
+          Rect.fromLTWH(x + w - t, t / 2, t, vh),
+          radius,
+        ),
+        'e': RRect.fromRectAndRadius(Rect.fromLTWH(x, mid + t, t, vh), radius),
         'c': RRect.fromRectAndRadius(
-            Rect.fromLTWH(x + w - t, mid + t, t, vh), radius),
+          Rect.fromLTWH(x + w - t, mid + t, t, vh),
+          radius,
+        ),
       };
 
       for (final e in segments.entries) {

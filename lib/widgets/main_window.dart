@@ -26,13 +26,13 @@ class MainWindow extends StatelessWidget {
             width: 26,
             height: 26,
             tooltip: 'Main menu',
-            child: const Text(
+            child: Text(
               'W',
               style: TextStyle(
                 fontFamily: 'BarlowSemiCondensed',
                 fontSize: 17,
                 fontWeight: FontWeight.w800,
-                color: Skin.textDark,
+                color: Skin.onButton,
                 height: 1.0,
               ),
             ),
@@ -137,6 +137,17 @@ class MainWindow extends StatelessWidget {
         skinMenuItem('pl', 'Playlist Editor', checked: c.showPlaylist),
         skinMenuItem('mute', c.muted ? 'Unmute' : 'Mute', checked: c.muted),
         const PopupMenuDivider(height: 8),
+        skinMenuItem(
+          'theme_original',
+          'Theme: Original',
+          checked: c.theme == AppTheme.original,
+        ),
+        skinMenuItem(
+          'theme_bento',
+          'Theme: Bento',
+          checked: c.theme == AppTheme.bento,
+        ),
+        const PopupMenuDivider(height: 8),
         skinMenuItem('shortcuts', 'Keyboard shortcuts...'),
         skinMenuItem('about', 'About amplayer'),
         skinMenuItem('exit', 'Exit'),
@@ -157,6 +168,12 @@ class MainWindow extends StatelessWidget {
             break;
           case 'mute':
             c.toggleMute();
+            break;
+          case 'theme_original':
+            c.setTheme(AppTheme.original);
+            break;
+          case 'theme_bento':
+            c.setTheme(AppTheme.bento);
             break;
           case 'shortcuts':
             await showShortcutsDialog(context);
@@ -216,7 +233,7 @@ class _VolumeControl extends StatelessWidget {
             child: SkinIcon(
               c.muted ? SkinIconType.mute : SkinIconType.volume,
               size: 14,
-              color: c.muted ? const Color(0xFF2C5F8A) : Skin.textDark,
+              color: c.muted ? Skin.green : Skin.onButton,
             ),
           ),
           const SizedBox(width: 6),
@@ -322,15 +339,16 @@ class _PlayIndicator extends StatelessWidget {
   Widget build(BuildContext context) {
     return CustomPaint(
       size: const Size(15, 19),
-      painter: _PlayIndicatorPainter(playing),
+      painter: _PlayIndicatorPainter(playing, palette: Skin.palette),
     );
   }
 }
 
 class _PlayIndicatorPainter extends CustomPainter {
   final bool playing;
+  final SkinPalette palette;
 
-  _PlayIndicatorPainter(this.playing);
+  _PlayIndicatorPainter(this.playing, {required this.palette});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -343,26 +361,26 @@ class _PlayIndicatorPainter extends CustomPainter {
       canvas.drawPath(
         path,
         Paint()
-          ..color = Skin.green.withValues(alpha: 0.75)
+          ..color = palette.green.withValues(alpha: 0.75)
           ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
       );
       canvas.drawPath(
         path,
         Paint()
-          ..shader = const LinearGradient(
+          ..shader = LinearGradient(
             begin: Alignment.centerLeft,
             end: Alignment.centerRight,
-            colors: [Skin.greenGlow, Skin.green],
+            colors: [palette.greenGlow, palette.green],
           ).createShader(Offset.zero & size),
       );
     } else {
-      canvas.drawPath(path, Paint()..color = Skin.greenDim);
+      canvas.drawPath(path, Paint()..color = palette.greenDim);
     }
   }
 
   @override
   bool shouldRepaint(covariant _PlayIndicatorPainter old) =>
-      old.playing != playing;
+      old.playing != playing || old.palette != palette;
 }
 
 class _ControlsRow extends StatelessWidget {
@@ -468,7 +486,7 @@ class _ControlsRow extends StatelessWidget {
       child: SkinIcon(
         icon,
         size: 18,
-        color: active ? const Color(0xFF2C5F8A) : Skin.textDark,
+        color: active ? Skin.green : Skin.onButton,
       ),
     );
   }

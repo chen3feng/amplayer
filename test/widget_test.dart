@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:amplayer/app.dart';
 import 'package:amplayer/models/track.dart';
+import 'package:amplayer/skin.dart';
 import 'package:amplayer/state/player_controller.dart';
 import 'package:amplayer/state/spectrum_data.dart';
 import 'package:amplayer/utils/format.dart';
@@ -55,17 +56,19 @@ void main() {
 
   test('Track.applyMetadata overrides fallback fields', () {
     final t = Track.fromPath('/music/unknown_file.mp3');
-    t.applyMetadata(const TrackMetadata(
-      title: 'Real Title',
-      artist: 'Real Artist',
-      album: 'Album',
-      genre: 'Rock',
-      year: 1999,
-      bitrate: 320,
-      sampleRate: 48000,
-      channels: 2,
-      duration: Duration(minutes: 3),
-    ));
+    t.applyMetadata(
+      const TrackMetadata(
+        title: 'Real Title',
+        artist: 'Real Artist',
+        album: 'Album',
+        genre: 'Rock',
+        year: 1999,
+        bitrate: 320,
+        sampleRate: 48000,
+        channels: 2,
+        duration: Duration(minutes: 3),
+      ),
+    );
     expect(t.title, 'Real Title');
     expect(t.artist, 'Real Artist');
     expect(t.displayTitle, 'Real Artist - Real Title');
@@ -134,7 +137,9 @@ void main() {
     final c = await _testController();
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(body: Center(child: MainWindow(c: c))),
+        home: Scaffold(
+          body: Center(child: MainWindow(c: c)),
+        ),
       ),
     );
     await tester.tap(find.byTooltip('Main menu').first);
@@ -142,6 +147,35 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('About amplayer'), findsOneWidget);
     expect(find.text('Media Library'), findsOneWidget);
+  });
+
+  testWidgets('Main menu switches between Original and Bento themes',
+      (tester) async {
+    final c = await _testController();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(child: MainWindow(c: c)),
+        ),
+      ),
+    );
+    await tester.tap(find.byTooltip('Main menu').first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('Theme: Bento'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(c.theme, AppTheme.bento);
+    expect(Skin.palette, SkinPalette.bento);
+
+    await tester.tap(find.byTooltip('Main menu').first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('Theme: Original'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(c.theme, AppTheme.original);
+    expect(Skin.palette, SkinPalette.original);
   });
 
   testWidgets('Playlist filter narrows the visible tracks', (tester) async {
@@ -187,8 +221,10 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.byType(MainWindow), findsOneWidget);
     // Tall portrait screens stretch the playlist editor to fill the stage.
-    expect(tester.widget<PlaylistWindow>(find.byType(PlaylistWindow)).expand,
-        isTrue);
+    expect(
+      tester.widget<PlaylistWindow>(find.byType(PlaylistWindow)).expand,
+      isTrue,
+    );
 
     // Phone landscape (Android uses a two-column stage)
     tester.view.physicalSize = const Size(844 * 3, 390 * 3);
@@ -196,22 +232,26 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     expect(tester.takeException(), isNull);
     expect(find.byType(MainWindow), findsOneWidget);
-    expect(tester.widget<PlaylistWindow>(find.byType(PlaylistWindow)).expand,
-        isFalse);
+    expect(
+      tester.widget<PlaylistWindow>(find.byType(PlaylistWindow)).expand,
+      isFalse,
+    );
   });
 
   test('infoLine reflects probed stream metadata', () async {
     final c = await _testController();
     expect(c.infoLine, '352KBPS  MONO  22.0KHZ');
-    c.playlist.add(Track(
-      id: 't2',
-      title: 'Song',
-      artist: 'Artist',
-      path: '/music/song.flac',
-      bitrate: 900,
-      sampleRate: 48000,
-      channels: 2,
-    ));
+    c.playlist.add(
+      Track(
+        id: 't2',
+        title: 'Song',
+        artist: 'Artist',
+        path: '/music/song.flac',
+        bitrate: 900,
+        sampleRate: 48000,
+        channels: 2,
+      ),
+    );
     c.playlist.removeAt(0);
     c.currentIndex = 0;
     expect(c.infoLine, '900KBPS  STEREO  48.0KHZ');
@@ -231,7 +271,11 @@ void main() {
 
   test('Multi-select and reorder keep the current track', () async {
     final c = await _testController();
-    c.addFiles(['/music/A - One.mp3', '/music/B - Two.mp3', '/music/C - Three.mp3']);
+    c.addFiles([
+      '/music/A - One.mp3',
+      '/music/B - Two.mp3',
+      '/music/C - Three.mp3',
+    ]);
     expect(c.playlist.length, 4);
     final current = c.playlist[c.currentIndex];
     c.toggleSelect(0); // deselect the current track (demo)
@@ -253,14 +297,23 @@ void main() {
   });
 
   test('M3U and PLS playlists parse and build', () {
-    final m3u = '#EXTM3U\n#EXTINF:10,Artist - Song\n/music/song.mp3\n'
+    final m3u =
+        '#EXTM3U\n#EXTINF:10,Artist - Song\n/music/song.mp3\n'
         'relative/track.flac\n\n';
-    final parsed = parsePlaylistContent(m3u, baseDir: '/playlists', fileName: 'a.m3u');
+    final parsed = parsePlaylistContent(
+      m3u,
+      baseDir: '/playlists',
+      fileName: 'a.m3u',
+    );
     expect(parsed, ['/music/song.mp3', '/playlists/relative/track.flac']);
 
-    final pls = '[playlist]\nFile2=/music/b.mp3\nFile1=/music/a.mp3\n'
+    final pls =
+        '[playlist]\nFile2=/music/b.mp3\nFile1=/music/a.mp3\n'
         'Title1=A\nLength1=12\nNumberOfEntries=2\nVersion=2\n';
-    expect(parsePlaylistContent(pls, fileName: 'x.pls'), ['/music/a.mp3', '/music/b.mp3']);
+    expect(parsePlaylistContent(pls, fileName: 'x.pls'), [
+      '/music/a.mp3',
+      '/music/b.mp3',
+    ]);
 
     final tracks = [
       Track(
@@ -278,7 +331,9 @@ void main() {
     final plsBuilt = buildPls(tracks);
     expect(plsBuilt, contains('File1=/music/song.mp3'));
     expect(plsBuilt, contains('NumberOfEntries=1'));
-    expect(parsePlaylistContent(plsBuilt, fileName: 'e.pls'), ['/music/song.mp3']);
+    expect(parsePlaylistContent(plsBuilt, fileName: 'e.pls'), [
+      '/music/song.mp3',
+    ]);
   });
 
   test('probeTrackMetadata reads WAV duration, bitrate and channels', () async {
@@ -343,13 +398,15 @@ void main() {
     tester.view.physicalSize = const Size(1200, 800);
     tester.view.devicePixelRatio = 1.0;
     c.playlist.clear();
-    c.playlist.add(Track(
-      id: 'long',
-      title: 'Long',
-      artist: 'Artist',
-      path: '/music/long.mp3',
-      duration: const Duration(minutes: 4),
-    ));
+    c.playlist.add(
+      Track(
+        id: 'long',
+        title: 'Long',
+        artist: 'Artist',
+        path: '/music/long.mp3',
+        duration: const Duration(minutes: 4),
+      ),
+    );
     c.playIndex(0);
     await tester.pumpWidget(AmplayerApp(controller: c));
     await tester.pump(const Duration(milliseconds: 100));
@@ -367,7 +424,9 @@ void main() {
     expect(c.position.inSeconds, inInclusiveRange(110, 130));
   });
 
-  testWidgets('Volume slider and mute button update the controller', (tester) async {
+  testWidgets('Volume slider and mute button update the controller', (
+    tester,
+  ) async {
     final c = await _testController();
     await tester.pumpWidget(
       MaterialApp(
@@ -393,7 +452,10 @@ void main() {
 
   testWidgets('Playlist long-press toggles multi-selection', (tester) async {
     final c = await _testController();
-    c.addFiles(['/music/Artist One - Alpha.mp3', '/music/Artist Two - Beta.mp3']);
+    c.addFiles([
+      '/music/Artist One - Alpha.mp3',
+      '/music/Artist Two - Beta.mp3',
+    ]);
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -414,8 +476,9 @@ void main() {
     expect(c.selected, containsAll([1, 2]));
   });
 
-  testWidgets('Keyboard shortcuts control playback, volume and panels',
-      (tester) async {
+  testWidgets('Keyboard shortcuts control playback, volume and panels', (
+    tester,
+  ) async {
     final c = await _testController();
     addTearDown(() {
       tester.view.resetPhysicalSize();
@@ -423,13 +486,15 @@ void main() {
     });
     tester.view.physicalSize = const Size(1200, 800);
     tester.view.devicePixelRatio = 1.0;
-    c.playlist.add(Track(
-      id: 't2',
-      title: 'Two',
-      artist: 'Artist',
-      path: '/music/two.mp3',
-      duration: const Duration(seconds: 30),
-    ));
+    c.playlist.add(
+      Track(
+        id: 't2',
+        title: 'Two',
+        artist: 'Artist',
+        path: '/music/two.mp3',
+        duration: const Duration(seconds: 30),
+      ),
+    );
     c.playIndex(0);
     await tester.pumpWidget(AmplayerApp(controller: c));
     await tester.pump(const Duration(milliseconds: 100));
@@ -525,8 +590,9 @@ void main() {
     expect(c.playlist.first.title, 'Retro Synth Demo');
   });
 
-  testWidgets('Shortcuts are suspended while typing in a text field',
-      (tester) async {
+  testWidgets('Shortcuts are suspended while typing in a text field', (
+    tester,
+  ) async {
     final c = await _testController();
     addTearDown(() {
       tester.view.resetPhysicalSize();
@@ -554,8 +620,9 @@ void main() {
     expect(c.shuffle, !shuffleBefore);
   });
 
-  testWidgets('J opens jump dialog and F1 opens shortcuts help',
-      (tester) async {
+  testWidgets('J opens jump dialog and F1 opens shortcuts help', (
+    tester,
+  ) async {
     final c = await _testController();
     addTearDown(() {
       tester.view.resetPhysicalSize();
@@ -579,5 +646,62 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('KEYBOARD SHORTCUTS'), findsOneWidget);
+  });
+
+  test('Theme defaults to Original and persists the Bento option', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final c = PlayerController(prefs, bindAudio: false);
+    expect(c.theme, AppTheme.original);
+    expect(Skin.palette, SkinPalette.original);
+    expect(Skin.green, SkinPalette.original.green);
+
+    c.setTheme(AppTheme.bento);
+    expect(Skin.palette, SkinPalette.bento);
+    expect(Skin.green, SkinPalette.bento.green);
+    expect(prefs.getString('theme'), 'bento');
+
+    final c2 = PlayerController(prefs, bindAudio: false);
+    expect(c2.theme, AppTheme.bento);
+    expect(Skin.palette, SkinPalette.bento);
+
+    c2.setTheme(AppTheme.original);
+    expect(Skin.palette, SkinPalette.original);
+  });
+
+  testWidgets('Cmd/meta shortcut aliases work on macOS', (tester) async {
+    final c = await _testController();
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    tester.view.physicalSize = const Size(1200, 800);
+    tester.view.devicePixelRatio = 1.0;
+    await tester.pumpWidget(AmplayerApp(controller: c));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.takeException(), isNull);
+
+    expect(c.showEq, isTrue);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit2);
+    await tester.pump();
+    expect(c.showEq, isFalse);
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit2);
+    await tester.pump();
+    expect(c.showEq, isTrue);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+
+    c.toggleSelect(0);
+    expect(c.selected, isEmpty);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+    await tester.pump();
+    expect(c.selected, contains(0));
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyI);
+    await tester.pump();
+    expect(c.selected, isEmpty);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
   });
 }
