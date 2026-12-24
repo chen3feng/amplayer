@@ -6,6 +6,19 @@ The classic three-window layout (Main Player, Equalizer, Playlist Editor) is reb
 with crisp vector graphics and anti-aliased typography instead of the original
 low-resolution bitmap skin.
 
+## Download
+
+**[Download the latest release](https://github.com/chen3feng/amplayer/releases/latest)**
+
+Each release ships packages for every platform:
+
+| Platform | Package |
+| --- | --- |
+| Android | `amplayer-v<version>-android.apk` |
+| macOS | `amplayer-v<version>-macos.zip` |
+| Linux (x64) | `amplayer-v<version>-linux-x64.tar.gz` |
+| Windows (x64) | `amplayer-v<version>-windows-x64.zip` |
+
 ## Screenshots
 
 <p align="center">
