@@ -42,6 +42,8 @@ Each release ships packages for every platform:
   - Eject button opens the native file picker and plays the first new track
   - Shuffle, repeat (off → all → one) and crossfade toggles
   - EQ / ML / PL panel buttons, main menu, About dialog
+  - **Keyboard shortcuts** (Winamp-style transport, seek, volume, playlist and
+    panel keys — see [Keyboard shortcuts](#keyboard-shortcuts))
 - **Real audio engine** — [SoLoud](https://pub.dev/packages/flutter_soloud) plays
   WAV, MP3, FLAC, OGG and more on macOS, Windows, Linux and Android.
 - **Equalizer**
@@ -75,6 +77,34 @@ Each release ships packages for every platform:
     playlist editor expanding to use the remaining height
   - Android landscape: two-column layout (Main + Playlist | Equalizer)
   - Desktop: scales with the window, initial window sized to fit the stack
+
+## Keyboard shortcuts
+
+| Key | Action |
+| --- | --- |
+| `Space` | Play / pause |
+| `Z` / `B` | Previous / next track |
+| `X` | Play |
+| `C` | Pause |
+| `V` | Stop |
+| `S` | Toggle shuffle |
+| `R` | Cycle repeat (off / all / one) |
+| `M` | Mute / unmute |
+| `←` / `→` | Seek back / forward 5 seconds |
+| `↑` / `↓` | Volume up / down 5% |
+| `L` | Open files and play |
+| `Shift+L` | Open folder (adds every audio file recursively) |
+| `J` | Jump to track |
+| `Ctrl+A` | Select all tracks |
+| `Ctrl+I` | Invert selection |
+| `Alt+↑` / `Alt+↓` | Move selected tracks up / down |
+| `Delete` | Remove selected tracks |
+| `Ctrl+Shift+1` | Show all panels |
+| `Ctrl+Shift+2` | Toggle Equalizer |
+| `Ctrl+Shift+3` | Toggle Playlist Editor |
+| `F1` | Show the shortcut list |
+
+Shortcuts are suspended while typing in the playlist filter or a dialog field.
 
 ## Run
 

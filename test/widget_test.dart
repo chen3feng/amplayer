@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -378,5 +379,172 @@ void main() {
     await tester.longPress(find.text('3. Artist Two - Beta'));
     await tester.pump();
     expect(c.selected, containsAll([1, 2]));
+  });
+
+  testWidgets('Keyboard shortcuts control playback, volume and panels',
+      (tester) async {
+    final c = await _testController();
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    tester.view.physicalSize = const Size(1200, 800);
+    tester.view.devicePixelRatio = 1.0;
+    c.playlist.add(Track(
+      id: 't2',
+      title: 'Two',
+      artist: 'Artist',
+      path: '/music/two.mp3',
+      duration: const Duration(seconds: 30),
+    ));
+    c.playIndex(0);
+    await tester.pumpWidget(AmplayerApp(controller: c));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.takeException(), isNull);
+
+    // Transport: Space, C, X, V, B, Z.
+    expect(c.playing, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pump();
+    expect(c.playing, isFalse);
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pump();
+    expect(c.playing, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+    await tester.pump();
+    expect(c.playing, isFalse);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyX);
+    await tester.pump();
+    expect(c.playing, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyB);
+    await tester.pump();
+    expect(c.currentIndex, 1);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
+    await tester.pump();
+    expect(c.currentIndex, 0);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
+    await tester.pump();
+    expect(c.playing, isFalse);
+    expect(c.position, Duration.zero);
+
+    // Toggles: S, R, M.
+    expect(c.shuffle, isFalse);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
+    await tester.pump();
+    expect(c.shuffle, isTrue);
+    final r0 = c.repeat;
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+    await tester.pump();
+    expect(c.repeat, isNot(r0));
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyM);
+    await tester.pump();
+    expect(c.muted, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyM);
+    await tester.pump();
+    expect(c.muted, isFalse);
+
+    // Volume arrows.
+    final v0 = c.volume;
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.pump();
+    expect(c.volume, closeTo((v0 + 0.05).clamp(0.0, 1.0), 1e-9));
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    expect(c.volume, closeTo(v0, 1e-9));
+
+    // Ctrl+Shift+2 / 3 / 1 toggle panels.
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit2);
+    await tester.pump();
+    expect(c.showEq, isFalse);
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit3);
+    await tester.pump();
+    expect(c.showPlaylist, isFalse);
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
+    await tester.pump();
+    expect(c.showEq, isTrue);
+    expect(c.showPlaylist, isTrue);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+
+    // Ctrl+A selects all, Ctrl+I inverts, Alt+Up moves, Delete removes.
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+    await tester.pump();
+    expect(c.selected.containsAll([0, 1]), isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyI);
+    await tester.pump();
+    expect(c.selected, isEmpty);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+
+    c.toggleSelect(1);
+    await tester.pump();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.pump();
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+    expect(c.playlist.first.title, 'Two');
+    expect(c.selected, contains(0));
+    await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+    await tester.pump();
+    expect(c.playlist.length, 1);
+    expect(c.playlist.first.title, 'Retro Synth Demo');
+  });
+
+  testWidgets('Shortcuts are suspended while typing in a text field',
+      (tester) async {
+    final c = await _testController();
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    tester.view.physicalSize = const Size(1200, 800);
+    tester.view.devicePixelRatio = 1.0;
+    await tester.pumpWidget(AmplayerApp(controller: c));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.takeException(), isNull);
+
+    final shuffleBefore = c.shuffle;
+    await tester.tap(find.byType(TextField));
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
+    await tester.pump();
+    expect(c.shuffle, shuffleBefore);
+
+    // Unfocusing restores the shortcuts.
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pump();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
+    await tester.pump();
+    expect(c.shuffle, !shuffleBefore);
+  });
+
+  testWidgets('J opens jump dialog and F1 opens shortcuts help',
+      (tester) async {
+    final c = await _testController();
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    tester.view.physicalSize = const Size(1200, 800);
+    tester.view.devicePixelRatio = 1.0;
+    await tester.pumpWidget(AmplayerApp(controller: c));
+    await tester.pump(const Duration(milliseconds: 100));
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyJ);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('JUMP TO TRACK'), findsOneWidget);
+    await tester.tap(find.text('Close'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('JUMP TO TRACK'), findsNothing);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.f1);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('KEYBOARD SHORTCUTS'), findsOneWidget);
   });
 }

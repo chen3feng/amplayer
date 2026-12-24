@@ -37,15 +37,70 @@ const List<EqPreset> kEqPresets = [
   EqPreset('Rock', [5.0, 4.0, 3.0, 1.0, -1.0, -2.0, -1.0, 2.0, 3.0, 4.0], 0.0),
   EqPreset('Pop', [-1.0, 2.0, 4.0, 4.0, 2.0, 0.0, -1.0, -1.0, 2.0, 2.0], 0.0),
   EqPreset('Jazz', [4.0, 3.0, 1.0, 2.0, -2.0, -2.0, 0.0, 2.0, 3.0, 4.0], 0.0),
-  EqPreset('Classical', [4.0, 3.0, 2.0, 0.0, -1.0, -1.0, 0.0, 2.0, 3.0, 4.0], 0.0),
+  EqPreset('Classical', [
+    4.0,
+    3.0,
+    2.0,
+    0.0,
+    -1.0,
+    -1.0,
+    0.0,
+    2.0,
+    3.0,
+    4.0,
+  ], 0.0),
   EqPreset('Dance', [6.0, 5.0, 2.0, 0.0, 0.0, -3.0, -4.0, -4.0, 1.0, 2.0], 0.0),
-  EqPreset('Bass Boost', [9.0, 8.0, 6.0, 4.0, 2.0, 0.0, 0.0, 0.0, 0.0, 0.0], 0.0),
+  EqPreset('Bass Boost', [
+    9.0,
+    8.0,
+    6.0,
+    4.0,
+    2.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+  ], 0.0),
   EqPreset('Treble', [0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 3.0, 5.0, 7.0, 8.0], 0.0),
   EqPreset('Vocal', [-2.0, -1.0, 0.0, 2.0, 4.0, 4.0, 3.0, 1.0, 0.0, -1.0], 0.0),
   EqPreset('Techno', [5.0, 4.0, 1.0, -2.0, -1.0, 2.0, 5.0, 5.0, 4.0, 5.0], 0.0),
-  EqPreset('Full Bass', [8.0, 7.0, 6.0, 5.0, 3.0, 1.0, 0.0, 0.0, 0.0, 0.0], 0.0),
-  EqPreset('Full Treble', [-2.0, -1.0, 0.0, 1.0, 3.0, 5.0, 7.0, 8.0, 9.0, 9.0], 0.0),
-  EqPreset('Loudness', [6.0, 5.0, 0.0, -1.0, -2.0, -1.0, 2.0, 5.0, 7.0, 8.0], 0.0),
+  EqPreset('Full Bass', [
+    8.0,
+    7.0,
+    6.0,
+    5.0,
+    3.0,
+    1.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+  ], 0.0),
+  EqPreset('Full Treble', [
+    -2.0,
+    -1.0,
+    0.0,
+    1.0,
+    3.0,
+    5.0,
+    7.0,
+    8.0,
+    9.0,
+    9.0,
+  ], 0.0),
+  EqPreset('Loudness', [
+    6.0,
+    5.0,
+    0.0,
+    -1.0,
+    -2.0,
+    -1.0,
+    2.0,
+    5.0,
+    7.0,
+    8.0,
+  ], 0.0),
 ];
 
 /// Owns playback state, playlist, equalizer settings and persistence.
@@ -113,8 +168,8 @@ class PlayerController extends ChangeNotifier {
 
   Track? get currentTrack =>
       (currentIndex >= 0 && currentIndex < playlist.length)
-          ? playlist[currentIndex]
-          : null;
+      ? playlist[currentIndex]
+      : null;
 
   String get infoLine {
     final t = currentTrack;
@@ -144,13 +199,18 @@ class PlayerController extends ChangeNotifier {
     }
     if (playlist.isEmpty) playlist.add(Track.demo());
 
-    currentIndex = (_prefs.getInt('currentIndex') ?? 0)
-        .clamp(0, playlist.length - 1);
+    currentIndex = (_prefs.getInt('currentIndex') ?? 0).clamp(
+      0,
+      playlist.length - 1,
+    );
     volume = (_prefs.getDouble('volume') ?? 0.8).clamp(0.0, 1.0);
     muted = _prefs.getBool('muted') ?? false;
     shuffle = _prefs.getBool('shuffle') ?? false;
-    repeat = LoopMode.values[(_prefs.getInt('repeat') ?? 0)
-        .clamp(0, LoopMode.values.length - 1)];
+    repeat =
+        LoopMode.values[(_prefs.getInt('repeat') ?? 0).clamp(
+          0,
+          LoopMode.values.length - 1,
+        )];
     eqEnabled = _prefs.getBool('eqEnabled') ?? true;
     eqAuto = _prefs.getBool('eqAuto') ?? false;
     preamp = _prefs.getDouble('preamp') ?? 0;
@@ -509,8 +569,9 @@ class PlayerController extends ChangeNotifier {
   Future<void> seek(Duration d) async {
     if (!_hasSource) return;
     final maxMs = max(0, duration.inMilliseconds);
-    final clamped =
-        Duration(milliseconds: d.inMilliseconds.clamp(0, maxMs).toInt());
+    final clamped = Duration(
+      milliseconds: d.inMilliseconds.clamp(0, maxMs).toInt(),
+    );
     position = clamped;
     notifyListeners();
     final h = _handle;
@@ -578,6 +639,15 @@ class PlayerController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Restores all panels (Main Player, Equalizer and Playlist Editor).
+  void showAllPanels() {
+    showEq = true;
+    showPlaylist = true;
+    _prefs.setBool('showEq', showEq);
+    _prefs.setBool('showPlaylist', showPlaylist);
+    notifyListeners();
+  }
+
   // ---------------------------------------------------------------------------
   // Playlist
   // ---------------------------------------------------------------------------
@@ -637,8 +707,9 @@ class PlayerController extends ChangeNotifier {
     const batch = 4;
     for (var i = 0; i < tracks.length; i += batch) {
       final chunk = tracks.sublist(i, min(i + batch, tracks.length));
-      final results =
-          await Future.wait(chunk.map((t) => probeTrackMetadata(t.path)));
+      final results = await Future.wait(
+        chunk.map((t) => probeTrackMetadata(t.path)),
+      );
       if (_disposed) return;
       var changed = false;
       for (var j = 0; j < chunk.length; j++) {
@@ -732,6 +803,76 @@ class PlayerController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Selects every visible playlist entry.
+  void selectAllVisible() {
+    final vis = visibleIndices;
+    if (vis.isEmpty) return;
+    selected.addAll(vis);
+    notifyListeners();
+  }
+
+  /// Inverts the selection among visible playlist entries.
+  void invertSelection() {
+    final vis = visibleIndices;
+    if (vis.isEmpty) return;
+    for (final i in vis) {
+      if (!selected.remove(i)) selected.add(i);
+    }
+    notifyListeners();
+  }
+
+  /// Moves the selected entries one step up ([delta] < 0) or down
+  /// ([delta] > 0) in the playlist, keeping the current track attached.
+  void moveSelection(int delta) {
+    if (playlist.length < 2 || delta == 0) return;
+    final current = currentTrack;
+    final sel = selected.where((i) => i >= 0 && i < playlist.length).toSet();
+    if (sel.isEmpty) {
+      if (currentIndex >= 0) {
+        sel.add(currentIndex);
+      } else {
+        return;
+      }
+    }
+    final entries = <({Track track, bool sel})>[
+      for (var i = 0; i < playlist.length; i++)
+        (track: playlist[i], sel: sel.contains(i)),
+    ];
+    var changed = false;
+    if (delta < 0) {
+      for (var i = 1; i < entries.length; i++) {
+        if (entries[i].sel && !entries[i - 1].sel) {
+          final tmp = entries[i - 1];
+          entries[i - 1] = entries[i];
+          entries[i] = tmp;
+          changed = true;
+        }
+      }
+    } else {
+      for (var i = entries.length - 2; i >= 0; i--) {
+        if (entries[i].sel && !entries[i + 1].sel) {
+          final tmp = entries[i + 1];
+          entries[i + 1] = entries[i];
+          entries[i] = tmp;
+          changed = true;
+        }
+      }
+    }
+    if (!changed) return;
+    playlist
+      ..clear()
+      ..addAll(entries.map((e) => e.track));
+    selected
+      ..clear()
+      ..addAll([
+        for (var i = 0; i < entries.length; i++)
+          if (entries[i].sel) i,
+      ]);
+    currentIndex = current == null ? -1 : playlist.indexOf(current);
+    _savePlaylist();
+    notifyListeners();
+  }
+
   void sortBy(String key) {
     if (playlist.length < 2) return;
     final current = currentTrack;
@@ -741,15 +882,17 @@ class PlayerController extends ChangeNotifier {
           return a.artist.toLowerCase().compareTo(b.artist.toLowerCase());
         case 'album':
           return (a.album ?? '').toLowerCase().compareTo(
-              (b.album ?? '').toLowerCase());
+            (b.album ?? '').toLowerCase(),
+          );
         case 'duration':
-          return (a.duration?.inMilliseconds ?? 1 << 60)
-              .compareTo(b.duration?.inMilliseconds ?? 1 << 60);
+          return (a.duration?.inMilliseconds ?? 1 << 60).compareTo(
+            b.duration?.inMilliseconds ?? 1 << 60,
+          );
         case 'title':
         default:
-          return a.displayTitle
-              .toLowerCase()
-              .compareTo(b.displayTitle.toLowerCase());
+          return a.displayTitle.toLowerCase().compareTo(
+            b.displayTitle.toLowerCase(),
+          );
       }
     }
 
@@ -842,8 +985,10 @@ class PlayerController extends ChangeNotifier {
   }
 
   void applyPreset(String name) {
-    final preset = kEqPresets
-        .firstWhere((e) => e.name == name, orElse: () => kEqPresets.first);
+    final preset = kEqPresets.firstWhere(
+      (e) => e.name == name,
+      orElse: () => kEqPresets.first,
+    );
     eqBands = List<double>.from(preset.bands);
     preamp = preset.preamp;
     if (eqAuto) _applyAutoPreamp();
@@ -860,7 +1005,9 @@ class PlayerController extends ChangeNotifier {
 
   void _savePlaylist() {
     _prefs.setString(
-        'playlist', jsonEncode(playlist.map((t) => t.toJson()).toList()));
+      'playlist',
+      jsonEncode(playlist.map((t) => t.toJson()).toList()),
+    );
     _prefs.setInt('currentIndex', currentIndex);
   }
 

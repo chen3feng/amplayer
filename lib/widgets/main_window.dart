@@ -49,14 +49,10 @@ class MainWindow extends StatelessWidget {
         ),
       ],
       trailing: [
-        titleButton(
-          SkinIconType.minimize,
-          () {
-            if (c.showEq) c.toggleEqWindow();
-            if (c.showPlaylist) c.togglePlaylistWindow();
-          },
-          tooltip: 'Collapse panels',
-        ),
+        titleButton(SkinIconType.minimize, () {
+          if (c.showEq) c.toggleEqWindow();
+          if (c.showPlaylist) c.togglePlaylistWindow();
+        }, tooltip: 'Collapse panels'),
         titleButton(SkinIconType.close, exitApp, tooltip: 'Exit'),
       ],
       child: Padding(
@@ -81,8 +77,12 @@ class MainWindow extends StatelessWidget {
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            _panelButton('EQ', c.showEq, c.toggleEqWindow,
-                                tooltip: 'Equalizer'),
+                            _panelButton(
+                              'EQ',
+                              c.showEq,
+                              c.toggleEqWindow,
+                              tooltip: 'Equalizer',
+                            ),
                             const SizedBox(width: 4),
                             _panelButton(
                               'ML',
@@ -91,9 +91,12 @@ class MainWindow extends StatelessWidget {
                               tooltip: 'Media Library',
                             ),
                             const SizedBox(width: 4),
-                            _panelButton('PL', c.showPlaylist,
-                                c.togglePlaylistWindow,
-                                tooltip: 'Playlist Editor'),
+                            _panelButton(
+                              'PL',
+                              c.showPlaylist,
+                              c.togglePlaylistWindow,
+                              tooltip: 'Playlist Editor',
+                            ),
                           ],
                         ),
                         const SizedBox(height: 4),
@@ -134,6 +137,7 @@ class MainWindow extends StatelessWidget {
         skinMenuItem('pl', 'Playlist Editor', checked: c.showPlaylist),
         skinMenuItem('mute', c.muted ? 'Unmute' : 'Mute', checked: c.muted),
         const PopupMenuDivider(height: 8),
+        skinMenuItem('shortcuts', 'Keyboard shortcuts...'),
         skinMenuItem('about', 'About amplayer'),
         skinMenuItem('exit', 'Exit'),
       ],
@@ -153,6 +157,9 @@ class MainWindow extends StatelessWidget {
             break;
           case 'mute':
             c.toggleMute();
+            break;
+          case 'shortcuts':
+            await showShortcutsDialog(context);
             break;
           case 'about':
             await showAbout(context);
@@ -242,7 +249,7 @@ class _DisplayScreen extends StatelessWidget {
     final title = track == null
         ? 'NO TRACK LOADED'
         : '${c.currentIndex + 1}. ${track.displayTitle}'
-            '${trackDuration != null ? ' (${fmtDuration(trackDuration)})' : ''}';
+              '${trackDuration != null ? ' (${fmtDuration(trackDuration)})' : ''}';
     final elapsed = fmtDuration(c.position);
 
     return Container(
@@ -269,7 +276,8 @@ class _DisplayScreen extends StatelessWidget {
                           title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: SkinText.white(17.5).copyWith(letterSpacing: 0.1),
+                          style: SkinText.white(17.5)
+                              .copyWith(letterSpacing: 0.1),
                         ),
                         const SizedBox(height: 4),
                         Text(
@@ -392,8 +400,12 @@ class _ControlsRow extends StatelessWidget {
             'Crossfade',
           ),
           const SizedBox(width: 4),
-          _smallToggle(SkinIconType.shuffle, c.shuffle, c.toggleShuffle,
-              'Shuffle'),
+          _smallToggle(
+            SkinIconType.shuffle,
+            c.shuffle,
+            c.toggleShuffle,
+            'Shuffle',
+          ),
           const SizedBox(width: 4),
           _smallToggle(
             c.repeat == LoopMode.one
@@ -404,8 +416,8 @@ class _ControlsRow extends StatelessWidget {
             c.repeat == LoopMode.one
                 ? 'Repeat: one'
                 : c.repeat == LoopMode.all
-                    ? 'Repeat: all'
-                    : 'Repeat: off',
+                ? 'Repeat: all'
+                : 'Repeat: off',
           ),
           const Spacer(),
           GestureDetector(
@@ -418,9 +430,7 @@ class _ControlsRow extends StatelessWidget {
                 child: const SizedBox(
                   width: 52,
                   height: 56,
-                  child: Center(
-                    child: SkinIcon(SkinIconType.bolt, size: 48),
-                  ),
+                  child: Center(child: SkinIcon(SkinIconType.bolt, size: 48)),
                 ),
               ),
             ),

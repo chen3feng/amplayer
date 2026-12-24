@@ -166,14 +166,18 @@ class TitleBar extends StatelessWidget {
                   children: [
                     const SizedBox(width: 10),
                     Expanded(child: _goldRule(toRight: true)),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      child: Text(
-                        title,
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.clip,
-                        style: SkinText.title(15),
+                    Flexible(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            title,
+                            maxLines: 1,
+                            softWrap: false,
+                            style: SkinText.title(15),
+                          ),
+                        ),
                       ),
                     ),
                     Expanded(child: _goldRule(toRight: false)),
@@ -435,7 +439,10 @@ class _SeekBarPainter extends CustomPainter {
 
     // Groove
     final grooveRect = Rect.fromLTWH(0, cy - 4, w, 8);
-    final grooveRRect = RRect.fromRectAndRadius(grooveRect, const Radius.circular(2));
+    final grooveRRect = RRect.fromRectAndRadius(
+      grooveRect,
+      const Radius.circular(2),
+    );
     canvas.drawRRect(
       grooveRRect,
       Paint()
@@ -465,8 +472,10 @@ class _SeekBarPainter extends CustomPainter {
     const knobH = 22.0;
     final kx = value * (w - knobW);
     final knobRect = Rect.fromLTWH(kx, cy - knobH / 2, knobW, knobH);
-    final knobRRect =
-        RRect.fromRectAndRadius(knobRect, const Radius.circular(3));
+    final knobRRect = RRect.fromRectAndRadius(
+      knobRect,
+      const Radius.circular(3),
+    );
 
     canvas.drawRRect(
       knobRRect.shift(const Offset(0, 1.5)),
@@ -481,11 +490,7 @@ class _SeekBarPainter extends CustomPainter {
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: enabled
-              ? const [
-                  Color(0xFFF6F7F9),
-                  Color(0xFFD4D8DD),
-                  Color(0xFFB2B7BE),
-                ]
+              ? const [Color(0xFFF6F7F9), Color(0xFFD4D8DD), Color(0xFFB2B7BE)]
               : const [Color(0xFFD9DCE0), Color(0xFFB8BCC2), Color(0xFF9EA3AA)],
           stops: const [0.0, 0.5, 1.0],
         ).createShader(knobRect),
@@ -502,11 +507,7 @@ class _SeekBarPainter extends CustomPainter {
       ..color = const Color(0xFF545961)
       ..strokeWidth = 2.4
       ..strokeCap = StrokeCap.round;
-    canvas.drawLine(
-      Offset(kx + 6, cy),
-      Offset(kx + knobW - 6, cy),
-      gripPaint,
-    );
+    canvas.drawLine(Offset(kx + 6, cy), Offset(kx + knobW - 6, cy), gripPaint);
     canvas.drawLine(
       Offset(kx + 7, cy + 2.6),
       Offset(kx + knobW - 7, cy + 2.6),
@@ -554,8 +555,10 @@ class _VerticalSliderState extends State<VerticalSlider> {
 
   @override
   Widget build(BuildContext context) {
-    final t = ((widget.value - widget.min) / (widget.max - widget.min))
-        .clamp(0.0, 1.0);
+    final t = ((widget.value - widget.min) / (widget.max - widget.min)).clamp(
+      0.0,
+      1.0,
+    );
     return LayoutBuilder(
       builder: (context, constraints) {
         _height = constraints.maxHeight;
@@ -596,8 +599,10 @@ class _VSliderPainter extends CustomPainter {
 
     // Recessed groove
     final grooveRect = Rect.fromLTWH(cx - 4, 4, 8, h - 8);
-    final grooveRRect =
-        RRect.fromRectAndRadius(grooveRect, const Radius.circular(4));
+    final grooveRRect = RRect.fromRectAndRadius(
+      grooveRect,
+      const Radius.circular(4),
+    );
     canvas.drawRRect(
       grooveRRect,
       Paint()
@@ -634,8 +639,10 @@ class _VSliderPainter extends CustomPainter {
     const knobH = 18.0;
     final ky = (1 - t) * (h - knobH);
     final knobRect = Rect.fromLTWH(cx - knobW / 2, ky, knobW, knobH);
-    final knobRRect =
-        RRect.fromRectAndRadius(knobRect, const Radius.circular(3));
+    final knobRRect = RRect.fromRectAndRadius(
+      knobRect,
+      const Radius.circular(3),
+    );
 
     canvas.drawRRect(
       knobRRect.shift(const Offset(0, 1.5)),
@@ -650,11 +657,7 @@ class _VSliderPainter extends CustomPainter {
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: enabled
-              ? const [
-                  Color(0xFFF7F8FA),
-                  Color(0xFFD6DADF),
-                  Color(0xFFB0B5BC),
-                ]
+              ? const [Color(0xFFF7F8FA), Color(0xFFD6DADF), Color(0xFFB0B5BC)]
               : const [Color(0xFFDADDE1), Color(0xFFB9BDC3), Color(0xFF9DA2A9)],
           stops: const [0.0, 0.5, 1.0],
         ).createShader(knobRect),
@@ -804,11 +807,7 @@ class _VolumeSliderPainter extends CustomPainter {
         ..shader = const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [
-            Color(0xFFF6F7F9),
-            Color(0xFFD4D8DD),
-            Color(0xFFB2B7BE),
-          ],
+          colors: [Color(0xFFF6F7F9), Color(0xFFD4D8DD), Color(0xFFB2B7BE)],
           stops: [0.0, 0.5, 1.0],
         ).createShader(Rect.fromLTWH(kx, cy - knobH / 2, knobW, knobH)),
     );

@@ -1,0 +1,127 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../state/player_controller.dart';
+import 'actions.dart';
+
+/// Global Winamp-style keyboard shortcuts for the player window.
+///
+/// Single-key bindings are suspended while a text field has focus so typing
+/// into the playlist filter or dialogs works normally.
+class AppShortcuts extends StatefulWidget {
+  final PlayerController c;
+  final Widget child;
+
+  const AppShortcuts({super.key, required this.c, required this.child});
+
+  @override
+  State<AppShortcuts> createState() => _AppShortcutsState();
+}
+
+class _AppShortcutsState extends State<AppShortcuts> {
+  final FocusNode _stageFocus = FocusNode(debugLabel: 'amplayer-stage');
+  bool _typing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    FocusManager.instance.addListener(_onFocusChange);
+    _typing = _isTyping();
+  }
+
+  @override
+  void dispose() {
+    FocusManager.instance.removeListener(_onFocusChange);
+    _stageFocus.dispose();
+    super.dispose();
+  }
+
+  static bool _isTyping() {
+    final ctx = FocusManager.instance.primaryFocus?.context;
+    if (ctx == null) return false;
+    if (ctx.widget is EditableText) return true;
+    return ctx.findAncestorWidgetOfExactType<EditableText>() != null ||
+        ctx.findAncestorWidgetOfExactType<TextField>() != null;
+  }
+
+  void _onFocusChange() {
+    final typing = _isTyping();
+    if (typing != _typing && mounted) setState(() => _typing = typing);
+    // When a text field loses focus (or nothing is focused any more), hand
+    // focus back to the stage so the shortcuts keep working.
+    final primary = FocusManager.instance.primaryFocus;
+    if (!typing && (primary == null || primary is FocusScopeNode)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final p = FocusManager.instance.primaryFocus;
+        if (p == null || p is FocusScopeNode) _stageFocus.requestFocus();
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = widget.c;
+    final bindings = <ShortcutActivator, VoidCallback>{
+      if (!_typing) ...{
+        const SingleActivator(LogicalKeyboardKey.space): () => c.togglePlay(),
+        const SingleActivator(LogicalKeyboardKey.keyZ): () => c.previous(),
+        const SingleActivator(LogicalKeyboardKey.keyX): () => c.playOrResume(),
+        const SingleActivator(LogicalKeyboardKey.keyC): () => c.pause(),
+        const SingleActivator(LogicalKeyboardKey.keyV): () => c.stop(),
+        const SingleActivator(LogicalKeyboardKey.keyB): () => c.next(),
+        const SingleActivator(LogicalKeyboardKey.keyS): c.toggleShuffle,
+        const SingleActivator(LogicalKeyboardKey.keyR): c.cycleRepeat,
+        const SingleActivator(LogicalKeyboardKey.keyM): c.toggleMute,
+        const SingleActivator(LogicalKeyboardKey.keyL): () =>
+            ejectPickFiles(context, c),
+        const SingleActivator(LogicalKeyboardKey.keyL, shift: true): () =>
+            openFolderToPlaylist(context, c),
+        const SingleActivator(LogicalKeyboardKey.keyJ): () =>
+            showJumpToTrackDialog(context, c),
+        const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
+            c.seek(c.position - const Duration(seconds: 5)),
+        const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
+            c.seek(c.position + const Duration(seconds: 5)),
+        const SingleActivator(LogicalKeyboardKey.arrowUp): () =>
+            c.setVolume(c.volume + 0.05),
+        const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
+            c.setVolume(c.volume - 0.05),
+        const SingleActivator(LogicalKeyboardKey.keyA, control: true):
+            c.selectAllVisible,
+        const SingleActivator(LogicalKeyboardKey.keyI, control: true):
+            c.invertSelection,
+        const SingleActivator(LogicalKeyboardKey.arrowUp, alt: true): () =>
+            c.moveSelection(-1),
+        const SingleActivator(LogicalKeyboardKey.arrowDown, alt: true): () =>
+            c.moveSelection(1),
+        const SingleActivator(LogicalKeyboardKey.delete): c.removeSelected,
+        const SingleActivator(
+          LogicalKeyboardKey.digit1,
+          control: true,
+          shift: true,
+        ): c.showAllPanels,
+        const SingleActivator(
+          LogicalKeyboardKey.digit2,
+          control: true,
+          shift: true,
+        ): c.toggleEqWindow,
+        const SingleActivator(
+          LogicalKeyboardKey.digit3,
+          control: true,
+          shift: true,
+        ): c.togglePlaylistWindow,
+        const SingleActivator(LogicalKeyboardKey.f1): () =>
+            showShortcutsDialog(context),
+      },
+    };
+    return CallbackShortcuts(
+      bindings: bindings,
+      child: Focus(
+        focusNode: _stageFocus,
+        autofocus: true,
+        child: widget.child,
+      ),
+    );
+  }
+}

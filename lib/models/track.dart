@@ -144,7 +144,9 @@ class Track {
 
   /// Derives artist / title from a file name such as "Artist - Title.mp3".
   factory Track.fromPath(String path) {
-    final base = repairLegacyText(p.basenameWithoutExtension(path));
+    final base = repairLegacyText(
+      p.basenameWithoutExtension(path.replaceAll('\\', '/')),
+    );
     var name = base
         .replaceFirst(RegExp(r'^\d{1,3}\s*[.\-–)]\s*'), '')
         .replaceAll('_', ' ')

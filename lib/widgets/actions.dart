@@ -32,7 +32,9 @@ Future<List<String>> pickAudioFiles() async {
 
 /// "Add" button: appends picked files to the playlist.
 Future<void> addFilesToPlaylist(
-    BuildContext context, PlayerController c) async {
+  BuildContext context,
+  PlayerController c,
+) async {
   final paths = await pickAudioFiles();
   if (paths.isEmpty) return;
   c.addFiles(paths);
@@ -88,7 +90,8 @@ Future<void> exportPlaylistFile(PlayerController c, {bool pls = false}) async {
         .toLowerCase()
         .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
         .replaceAll(RegExp(r'^_+|_+$'), '');
-    final fileName = '${base.isEmpty ? 'playlist' : base}.${pls ? 'pls' : 'm3u'}';
+    final fileName =
+        '${base.isEmpty ? 'playlist' : base}.${pls ? 'pls' : 'm3u'}';
     await FilePicker.saveFile(
       dialogTitle: 'Export playlist',
       fileName: fileName,
@@ -148,9 +151,7 @@ Future<void> showMediaLibrary(BuildContext context, PlayerController c) {
                 children: [
                   Container(
                     constraints: const BoxConstraints(maxHeight: 280),
-                    decoration: insetDecoration(
-                      color: const Color(0xFF060808),
-                    ),
+                    decoration: insetDecoration(color: const Color(0xFF060808)),
                     clipBehavior: Clip.antiAlias,
                     child: c.playlist.isEmpty
                         ? const SizedBox(
@@ -184,8 +185,9 @@ Future<void> showMediaLibrary(BuildContext context, PlayerController c) {
                                   color: isCur
                                       ? const Color(0x332F55FF)
                                       : Colors.transparent,
-                                  padding:
-                                      const EdgeInsets.symmetric(horizontal: 8),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                  ),
                                   child: Row(
                                     children: [
                                       SizedBox(
@@ -304,7 +306,8 @@ Future<void> showAbout(BuildContext context) {
                 const SizedBox(height: 8),
                 Text(
                   'AMPLAYER',
-                  style: SkinText.title(20).copyWith(color: Skin.textDark, shadows: const []),
+                  style: SkinText.title(20)
+                      .copyWith(color: Skin.textDark, shadows: const []),
                 ),
                 const SizedBox(height: 4),
                 const Text(
@@ -320,7 +323,10 @@ Future<void> showAbout(BuildContext context) {
                 const SizedBox(height: 10),
                 Container(
                   decoration: insetDecoration(color: const Color(0xFF07090A)),
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
                   child: const Text(
                     'macOS  •  Windows  •  Linux  •  Android\nVersion 0.1.0',
                     textAlign: TextAlign.center,
@@ -336,6 +342,401 @@ Future<void> showAbout(BuildContext context) {
                 const SizedBox(height: 12),
                 SkinButton(
                   width: 100,
+                  height: 30,
+                  onTap: () => Navigator.of(ctx).pop(),
+                  child: Text('Close', style: SkinText.button(14)),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+const Set<String> _audioExtensions = {
+  '.mp3',
+  '.mp2',
+  '.mp1',
+  '.m4a',
+  '.aac',
+  '.flac',
+  '.wav',
+  '.ogg',
+  '.oga',
+  '.opus',
+  '.aif',
+  '.aiff',
+  '.wma',
+};
+
+/// Opens a native folder picker and appends every audio file found inside
+/// (recursively) to the playlist.
+Future<void> openFolderToPlaylist(
+  BuildContext context,
+  PlayerController c,
+) async {
+  try {
+    final uri = await FilePicker.pickDirectory(dialogTitle: 'Open folder');
+    if (uri == null || uri.scheme != 'file') return;
+    final dir = uri.toFilePath();
+    final files =
+        Directory(dir)
+            .listSync(recursive: true, followLinks: false)
+            .whereType<File>()
+            .map((f) => f.path)
+            .where(
+              (path) =>
+                  _audioExtensions.contains(p.extension(path).toLowerCase()),
+            )
+            .toList()
+          ..sort();
+    if (files.isNotEmpty) c.addFiles(files);
+  } catch (e) {
+    debugPrint('Open folder error: $e');
+  }
+}
+
+/// "Jump to track" dialog (`J`): type to filter and press Enter or click a
+/// row to play that track.
+Future<void> showJumpToTrackDialog(BuildContext context, PlayerController c) {
+  return showDialog<void>(
+    context: context,
+    barrierColor: const Color(0xAA000000),
+    builder: (ctx) => _JumpToTrackDialog(c: c),
+  );
+}
+
+class _JumpToTrackDialog extends StatefulWidget {
+  final PlayerController c;
+
+  const _JumpToTrackDialog({required this.c});
+
+  @override
+  State<_JumpToTrackDialog> createState() => _JumpToTrackDialogState();
+}
+
+class _JumpToTrackDialogState extends State<_JumpToTrackDialog> {
+  final TextEditingController _queryCtrl = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _queryCtrl.dispose();
+    super.dispose();
+  }
+
+  List<int> get _matches {
+    final q = _query.trim().toLowerCase();
+    final c = widget.c;
+    final out = <int>[];
+    for (var i = 0; i < c.playlist.length; i++) {
+      final t = c.playlist[i];
+      if (q.isEmpty ||
+          t.displayTitle.toLowerCase().contains(q) ||
+          (t.album?.toLowerCase().contains(q) ?? false)) {
+        out.add(i);
+      }
+    }
+    return out;
+  }
+
+  void _playFirst() {
+    final matches = _matches;
+    if (matches.isEmpty) return;
+    widget.c.playIndex(matches.first);
+    Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = widget.c;
+    final matches = _matches;
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      insetPadding: const EdgeInsets.all(20),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 460, maxHeight: 460),
+        child: WinampWindow(
+          title: 'JUMP TO TRACK',
+          showGrip: true,
+          leading: [
+            Padding(
+              padding: const EdgeInsets.only(right: 2),
+              child: SkinButton(
+                width: 26,
+                height: 26,
+                child: const SkinIcon(SkinIconType.window, size: 14),
+              ),
+            ),
+          ],
+          trailing: [
+            titleButton(
+              SkinIconType.close,
+              () => Navigator.of(context).pop(),
+              tooltip: 'Close',
+            ),
+          ],
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  height: 30,
+                  decoration: insetDecoration(color: const Color(0xFF060808)),
+                  alignment: Alignment.centerLeft,
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: TextField(
+                    controller: _queryCtrl,
+                    autofocus: true,
+                    onChanged: (v) => setState(() => _query = v),
+                    onSubmitted: (_) => _playFirst(),
+                    style: const TextStyle(
+                      fontFamily: 'BarlowSemiCondensed',
+                      fontSize: 16,
+                      fontWeight: FontWeight.w500,
+                      color: Colors.white,
+                      height: 1.1,
+                    ),
+                    cursorColor: Colors.white,
+                    cursorWidth: 1.5,
+                    decoration: const InputDecoration(
+                      isCollapsed: true,
+                      border: InputBorder.none,
+                      hintText: 'type to jump, Enter plays first match',
+                      hintStyle: TextStyle(
+                        fontFamily: 'BarlowSemiCondensed',
+                        fontSize: 15,
+                        color: Color(0xFF555B63),
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Container(
+                  constraints: const BoxConstraints(maxHeight: 260),
+                  decoration: insetDecoration(color: const Color(0xFF060808)),
+                  clipBehavior: Clip.antiAlias,
+                  child: matches.isEmpty
+                      ? SizedBox(
+                          height: 72,
+                          child: Center(
+                            child: Text(
+                              c.playlist.isEmpty
+                                  ? 'Playlist is empty'
+                                  : 'No tracks match "${_query.trim()}"',
+                              style: const TextStyle(
+                                fontFamily: 'BarlowSemiCondensed',
+                                fontSize: 16,
+                                color: Skin.textDim,
+                              ),
+                            ),
+                          ),
+                        )
+                      : ListView.builder(
+                          shrinkWrap: true,
+                          padding: EdgeInsets.zero,
+                          itemExtent: 28,
+                          itemCount: matches.length,
+                          itemBuilder: (_, row) {
+                            final i = matches[row];
+                            final t = c.playlist[i];
+                            final isCur = i == c.currentIndex;
+                            return GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () {
+                                c.playIndex(i);
+                                Navigator.of(context).pop();
+                              },
+                              child: Container(
+                                color: isCur
+                                    ? const Color(0x332F55FF)
+                                    : Colors.transparent,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                ),
+                                child: Row(
+                                  children: [
+                                    SizedBox(
+                                      width: 34,
+                                      child: Text(
+                                        '${i + 1}.',
+                                        style: TextStyle(
+                                          fontFamily: 'BarlowSemiCondensed',
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w600,
+                                          color: isCur
+                                              ? Skin.gold
+                                              : Skin.textDim,
+                                        ),
+                                      ),
+                                    ),
+                                    Expanded(
+                                      child: Text(
+                                        t.displayTitle,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontFamily: 'BarlowSemiCondensed',
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.w600,
+                                          color: isCur
+                                              ? Colors.white
+                                              : Skin.textLight,
+                                        ),
+                                      ),
+                                    ),
+                                    Text(
+                                      fmtDuration(t.duration),
+                                      style: const TextStyle(
+                                        fontFamily: 'BarlowSemiCondensed',
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w600,
+                                        color: Skin.textDim,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Text(
+                      '${matches.length} OF ${c.playlist.length} TRACKS',
+                      style: SkinText.white(15),
+                    ),
+                    const Spacer(),
+                    SkinButton(
+                      width: 80,
+                      height: 30,
+                      onTap: () => Navigator.of(context).pop(),
+                      child: Text('Close', style: SkinText.button(14)),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+const List<(String, String)> _shortcutHelp = [
+  ('Space', 'Play / pause'),
+  ('Z / B', 'Previous / next track'),
+  ('X', 'Play'),
+  ('C', 'Pause'),
+  ('V', 'Stop'),
+  ('S', 'Toggle shuffle'),
+  ('R', 'Cycle repeat (off / all / one)'),
+  ('M', 'Mute / unmute'),
+  ('← / →', 'Seek back / forward 5 seconds'),
+  ('↑ / ↓', 'Volume up / down 5%'),
+  ('L', 'Open files and play'),
+  ('Shift+L', 'Open folder'),
+  ('J', 'Jump to track'),
+  ('Ctrl+A', 'Select all tracks'),
+  ('Ctrl+I', 'Invert selection'),
+  ('Alt+↑ / Alt+↓', 'Move selected tracks up / down'),
+  ('Delete', 'Remove selected tracks'),
+  ('Ctrl+Shift+1', 'Show all panels'),
+  ('Ctrl+Shift+2', 'Toggle Equalizer'),
+  ('Ctrl+Shift+3', 'Toggle Playlist Editor'),
+  ('F1', 'Show this help'),
+];
+
+/// Skinned keyboard shortcuts reference dialog (F1).
+Future<void> showShortcutsDialog(BuildContext context) {
+  return showDialog<void>(
+    context: context,
+    barrierColor: const Color(0xAA000000),
+    builder: (ctx) => Dialog(
+      backgroundColor: Colors.transparent,
+      insetPadding: const EdgeInsets.all(20),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 440, maxHeight: 560),
+        child: WinampWindow(
+          title: 'KEYBOARD SHORTCUTS',
+          leading: [
+            Padding(
+              padding: const EdgeInsets.only(right: 2),
+              child: SkinButton(
+                width: 26,
+                height: 26,
+                child: const SkinIcon(SkinIconType.window, size: 14),
+              ),
+            ),
+          ],
+          trailing: [
+            titleButton(
+              SkinIconType.close,
+              () => Navigator.of(ctx).pop(),
+              tooltip: 'Close',
+            ),
+          ],
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  height: 360,
+                  decoration: insetDecoration(color: const Color(0xFF060808)),
+                  clipBehavior: Clip.antiAlias,
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    child: Column(
+                      children: [
+                        for (final (key, action) in _shortcutHelp)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 3),
+                            child: Row(
+                              children: [
+                                SizedBox(
+                                  width: 132,
+                                  child: Text(
+                                    key,
+                                    style: const TextStyle(
+                                      fontFamily: 'BarlowSemiCondensed',
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w700,
+                                      color: Skin.gold,
+                                    ),
+                                  ),
+                                ),
+                                Expanded(
+                                  child: Text(
+                                    action,
+                                    style: const TextStyle(
+                                      fontFamily: 'BarlowSemiCondensed',
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w500,
+                                      color: Skin.textLight,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                SkinButton(
+                  width: 80,
                   height: 30,
                   onTap: () => Navigator.of(ctx).pop(),
                   child: Text('Close', style: SkinText.button(14)),
