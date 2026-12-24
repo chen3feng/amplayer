@@ -50,6 +50,7 @@ class PlayerHome extends StatelessWidget {
       animation: controller,
       builder: (context, _) {
         final c = controller;
+        final isAndroid = defaultTargetPlatform == TargetPlatform.android;
         return Scaffold(
           backgroundColor: const Color(0xFF0C0E11),
           body: Container(
@@ -68,21 +69,24 @@ class PlayerHome extends StatelessWidget {
             child: SafeArea(
               child: MediaQuery.withNoTextScaling(
                 child: Padding(
-                  padding: const EdgeInsets.all(6),
+                  // Desktop panels should touch the window edges (no dark
+                  // frame around the skin); Android keeps a small gutter for
+                  // rounded screen corners.
+                  padding: EdgeInsets.all(isAndroid ? 6 : 0),
                   child: LayoutBuilder(
                     builder: (context, constraints) {
-                      final isAndroid =
-                          defaultTargetPlatform == TargetPlatform.android;
                       final landscape =
                           constraints.maxWidth > constraints.maxHeight;
                       // Android landscape: use two columns so the panels stay
                       // large and legible instead of shrinking to fit height.
                       final useColumns = isAndroid && landscape;
 
-                      // Android portrait: scale the stage to the screen width
-                      // and let the playlist editor grow to fill the remaining
-                      // height instead of leaving empty bars above and below.
-                      if (isAndroid && !landscape) {
+                      // Portrait: scale the stage to the full width and let the
+                      // playlist editor grow to fill the remaining height so the
+                      // skin fills the window edge to edge (no letterboxing).
+                      if (!useColumns &&
+                          !landscape &&
+                          (isAndroid || c.showPlaylist)) {
                         const stageWidth = 550.0;
                         // Natural height of the three stacked panels at
                         // design scale; below this the plain contain fit is

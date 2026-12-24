@@ -41,6 +41,7 @@ dependencies:
   audio_service: ^0.18.19
   flutter_soloud: 4.1.7
 
+  chinese_codec: ^0.1.4
 dev_dependencies:
   flutter_test:
     sdk: flutter

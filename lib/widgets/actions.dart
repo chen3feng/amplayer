@@ -10,6 +10,7 @@ import '../skin.dart';
 import '../state/player_controller.dart';
 import '../utils/format.dart';
 import '../utils/playlist_io.dart';
+import '../utils/text_encoding.dart';
 import 'skin_icons.dart';
 import 'skin_widgets.dart';
 
@@ -62,7 +63,7 @@ Future<void> importPlaylistFile(PlayerController c) async {
     final f = files.first;
     final path = f.path;
     if (path == null || path.isEmpty) return;
-    final content = await File(path).readAsString();
+    final content = decodeLegacyBytes(await File(path).readAsBytes());
     final paths = parsePlaylistContent(
       content,
       baseDir: p.dirname(path),

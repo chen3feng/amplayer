@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
@@ -5,6 +6,7 @@ import 'dart:typed_data';
 import 'package:audio_metadata_reader/audio_metadata_reader.dart';
 
 import '../models/track.dart';
+import 'text_encoding.dart';
 
 /// Reads tags, stream properties and duration for [path] off the UI isolate.
 ///
@@ -32,6 +34,10 @@ TrackMetadata? _probeSync(String path) {
   int? channels;
   Duration? duration;
 
+  // Raw ID3 tags are parsed here as well so legacy GBK / Big5 / mislabeled
+  // UTF-8 text is decoded with the right code page instead of Latin-1.
+  final raw = _readRawId3(file);
+
   try {
     final m = readMetadata(file, getImage: false);
     title = _clean(m.title);
@@ -48,6 +54,10 @@ TrackMetadata? _probeSync(String path) {
   } catch (_) {
     // No parser or malformed tag: still try the header probe below.
   }
+
+  title = _clean(raw.title) ?? title;
+  artist = _clean(raw.artist) ?? artist;
+  album = _clean(raw.album) ?? album;
 
   try {
     channels = _probeChannels(file);
@@ -70,8 +80,243 @@ TrackMetadata? _probeSync(String path) {
 }
 
 String? _clean(String? s) {
-  final v = s?.replaceAll('\u0000', '').trim();
-  return (v == null || v.isEmpty) ? null : v;
+  if (s == null) return null;
+  final v = repairLegacyText(s).replaceAll('\u0000', '').trim();
+  return v.isEmpty ? null : v;
+}
+
+class _RawId3 {
+  String? title;
+  String? artist;
+  String? album;
+}
+
+/// Reads ID3v2 / ID3v1 text frames directly so legacy encodings (GBK, Big5,
+/// UTF-8 in an ISO-8859-1 frame) can be detected and decoded.
+_RawId3 _readRawId3(File file) {
+  final tags = _RawId3();
+  RandomAccessFile? raf;
+  try {
+    raf = file.openSync();
+    final head = raf.readSync(10);
+    if (head.length == 10 &&
+        head[0] == 0x49 &&
+        head[1] == 0x44 &&
+        head[2] == 0x33) {
+      final version = head[3];
+      final flags = head[5];
+      final size = ((head[6] & 0x7F) << 21) |
+          ((head[7] & 0x7F) << 14) |
+          ((head[8] & 0x7F) << 7) |
+          (head[9] & 0x7F);
+      // Guard against corrupt sizes; cover art can make tags large.
+      final readSize = size.clamp(0, 8 * 1024 * 1024).toInt();
+      final body = raf.readSync(readSize);
+      _parseId3v2(body, version, flags, tags);
+    }
+  } catch (_) {
+    // Ignore malformed tags.
+  } finally {
+    try {
+      raf?.closeSync();
+    } catch (_) {}
+  }
+
+  if (tags.title == null || tags.artist == null || tags.album == null) {
+    try {
+      final v1 = file.openSync();
+      try {
+        final length = v1.lengthSync();
+        if (length >= 128) {
+          v1.setPositionSync(length - 128);
+          final tail = v1.readSync(128);
+          if (tail.length == 128 &&
+              tail[0] == 0x54 &&
+              tail[1] == 0x41 &&
+              tail[2] == 0x47) {
+            String field(int start, int end) {
+              var e = start;
+              while (e < end && tail[e] != 0) {
+                e++;
+              }
+              while (e > start && tail[e - 1] == 0x20) {
+                e--;
+              }
+              return decodeLegacyBytes(tail.sublist(start, e)).trim();
+            }
+
+            tags.title ??= _nonEmpty(field(3, 33));
+            tags.artist ??= _nonEmpty(field(33, 63));
+            tags.album ??= _nonEmpty(field(63, 93));
+          }
+        }
+      } finally {
+        v1.closeSync();
+      }
+    } catch (_) {
+      // Ignore.
+    }
+  }
+  return tags;
+}
+
+String? _nonEmpty(String s) => s.isEmpty ? null : s;
+
+int _syncSafe(Uint8List b, int o) =>
+    ((b[o] & 0x7F) << 21) |
+    ((b[o + 1] & 0x7F) << 14) |
+    ((b[o + 2] & 0x7F) << 7) |
+    (b[o + 3] & 0x7F);
+
+int _u32be(Uint8List b, int o) =>
+    (b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3];
+
+Uint8List _removeUnsync(Uint8List data) {
+  final out = <int>[];
+  for (var i = 0; i < data.length; i++) {
+    out.add(data[i]);
+    if (data[i] == 0xFF && i + 1 < data.length && data[i + 1] == 0x00) {
+      i++;
+    }
+  }
+  return Uint8List.fromList(out);
+}
+
+void _parseId3v2(Uint8List body, int version, int flags, _RawId3 tags) {
+  if (version < 2 || version > 4) return;
+  var data = body;
+  if ((flags & 0x80) != 0) {
+    data = _removeUnsync(data);
+  }
+
+  var offset = 0;
+  if ((flags & 0x40) != 0 && version >= 3 && data.length >= 4) {
+    if (version == 3) {
+      offset = _u32be(data, 0) + 4;
+    } else {
+      offset = _syncSafe(data, 0);
+    }
+  }
+  if (offset < 0 || offset >= data.length) return;
+
+  final idLen = version == 2 ? 3 : 4;
+  final headerLen = version == 2 ? 6 : 10;
+
+  while (offset + headerLen <= data.length) {
+    var validId = true;
+    for (var i = 0; i < idLen; i++) {
+      final c = data[offset + i];
+      if (!((c >= 0x30 && c <= 0x39) || (c >= 0x41 && c <= 0x5A))) {
+        validId = false;
+        break;
+      }
+    }
+    if (!validId) break;
+    final id = _ascii(data, offset, idLen);
+
+    final int frameSize;
+    if (version == 2) {
+      frameSize = (data[offset + 3] << 16) |
+          (data[offset + 4] << 8) |
+          data[offset + 5];
+    } else if (version == 3) {
+      frameSize = _u32be(data, offset + 4);
+    } else {
+      frameSize = _syncSafe(data, offset + 4);
+    }
+
+    final frameFlags = version == 2 ? 0 : (data[offset + 8] << 8) | data[offset + 9];
+    final payloadStart = offset + headerLen;
+    final payloadEnd = payloadStart + frameSize;
+    if (frameSize <= 0 || payloadEnd > data.length) break;
+
+    var payload = data.sublist(payloadStart, payloadEnd);
+    if (version == 4) {
+      if ((frameFlags & 0x0002) != 0) {
+        payload = _removeUnsync(payload);
+      }
+      if ((frameFlags & 0x0001) != 0 && payload.length >= 4) {
+        payload = payload.sublist(4);
+      }
+    }
+
+    final text = _decodeId3Text(payload);
+    if (text != null && text.isNotEmpty) {
+      switch (id) {
+        case 'TIT2':
+        case 'TT2':
+          tags.title ??= text;
+          break;
+        case 'TPE1':
+        case 'TP1':
+          tags.artist ??= text;
+          break;
+        case 'TALB':
+        case 'TAL':
+          tags.album ??= text;
+          break;
+      }
+    }
+    offset = payloadEnd;
+  }
+}
+
+String? _decodeId3Text(Uint8List payload) {
+  if (payload.isEmpty) return null;
+  final encoding = payload[0];
+  final data = payload.sublist(1);
+  if (data.isEmpty) return null;
+
+  String text;
+  switch (encoding) {
+    case 0:
+      final nul = data.indexOf(0);
+      text = decodeLegacyBytes(nul >= 0 ? data.sublist(0, nul) : data);
+      break;
+    case 1:
+      text = _decodeUtf16Tag(data, withBom: true);
+      break;
+    case 2:
+      text = _decodeUtf16Tag(data, withBom: false, bigEndian: true);
+      break;
+    case 3:
+      final nul = data.indexOf(0);
+      text = utf8.decode(nul >= 0 ? data.sublist(0, nul) : data,
+          allowMalformed: true);
+      break;
+    default:
+      final nul = data.indexOf(0);
+      text = decodeLegacyBytes(nul >= 0 ? data.sublist(0, nul) : data);
+  }
+  final cleaned = text.replaceAll('\u0000', '').trim();
+  return cleaned.isEmpty ? null : cleaned;
+}
+
+String _decodeUtf16Tag(
+  Uint8List data, {
+  required bool withBom,
+  bool bigEndian = false,
+}) {
+  var start = 0;
+  var be = bigEndian;
+  if (withBom && data.length >= 2) {
+    if (data[0] == 0xFF && data[1] == 0xFE) {
+      start = 2;
+      be = false;
+    } else if (data[0] == 0xFE && data[1] == 0xFF) {
+      start = 2;
+      be = true;
+    }
+  }
+  final units = <int>[];
+  for (var i = start; i + 1 < data.length; i += 2) {
+    final u = be
+        ? (data[i] << 8) | data[i + 1]
+        : data[i] | (data[i + 1] << 8);
+    if (u == 0) break;
+    units.add(u);
+  }
+  return String.fromCharCodes(units);
 }
 
 String _ascii(Uint8List b, int off, int len) {

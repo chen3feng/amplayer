@@ -1,5 +1,7 @@
 import 'package:path/path.dart' as p;
 
+import '../utils/text_encoding.dart';
+
 /// Metadata read from an audio file's tags and stream headers.
 class TrackMetadata {
   final String? title;
@@ -108,15 +110,15 @@ class Track {
     return Track(
       id: json['id'] as String? ??
           DateTime.now().microsecondsSinceEpoch.toString(),
-      title: json['title'] as String? ?? 'Unknown',
-      artist: json['artist'] as String? ?? 'Unknown Artist',
+      title: repairLegacyText(json['title'] as String? ?? 'Unknown'),
+      artist: repairLegacyText(json['artist'] as String? ?? 'Unknown Artist'),
       path: json['path'] as String? ?? '',
       isAsset: json['isAsset'] as bool? ?? false,
       duration: json['durationMs'] == null
           ? null
           : Duration(milliseconds: json['durationMs'] as int),
-      album: json['album'] as String?,
-      genre: json['genre'] as String?,
+      album: repairLegacyTextOrNull(json['album'] as String?),
+      genre: repairLegacyTextOrNull(json['genre'] as String?),
       year: json['year'] as int?,
       bitrate: json['bitrate'] as int?,
       sampleRate: json['sampleRate'] as int?,
@@ -142,7 +144,7 @@ class Track {
 
   /// Derives artist / title from a file name such as "Artist - Title.mp3".
   factory Track.fromPath(String path) {
-    final base = p.basenameWithoutExtension(path);
+    final base = repairLegacyText(p.basenameWithoutExtension(path));
     var name = base
         .replaceFirst(RegExp(r'^\d{1,3}\s*[.\-–)]\s*'), '')
         .replaceAll('_', ' ')
