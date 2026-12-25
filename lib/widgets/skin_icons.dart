@@ -408,80 +408,111 @@ class _SkinIconPainter extends CustomPainter {
         break;
 
       case SkinIconType.logo:
+        // Faceted gold mark inspired by the Flutter app icon: two diagonal
+        // ribbons with a folded, darker facet at the lower right.
         Path poly(List<List<double>> pts) => Path()
-          ..addPolygon(
-            [for (final q in pts) Offset(q[0] * u, q[1] * u)],
-            true,
-          );
-        final left = poly([
-          [0.9, 9.2],
-          [3.9, 0.8],
-          [5.3, 0.8],
-          [2.3, 9.2],
+          ..addPolygon([for (final q in pts) Offset(q[0] * u, q[1] * u)], true);
+        final upper = poly([
+          [5.803, 0.500],
+          [8.516, 0.500],
+          [2.721, 6.294],
+          [1.365, 4.938],
         ]);
-        final right = poly([
-          [4.5, 0.8],
-          [5.9, 0.8],
-          [9.1, 9.2],
-          [7.7, 9.2],
+        final lower = poly([
+          [5.803, 4.692],
+          [8.516, 4.692],
+          [4.817, 8.390],
+          [3.461, 7.034],
         ]);
-        final bar = poly([
-          [3.0, 5.5],
-          [6.7, 5.5],
-          [7.3, 6.8],
-          [2.4, 6.8],
+        final fold = poly([
+          [3.461, 7.034],
+          [6.173, 7.034],
+          [4.817, 8.390],
+        ]);
+        final deep = poly([
+          [6.173, 7.034],
+          [8.639, 9.500],
+          [5.927, 9.500],
+          [4.817, 8.390],
         ]);
         final all = Path()
-          ..addPath(left, Offset.zero)
-          ..addPath(right, Offset.zero)
-          ..addPath(bar, Offset.zero);
-        canvas.drawShadow(all, const Color(0xAA000000), 1.0 * u, false);
+          ..addPath(upper, Offset.zero)
+          ..addPath(lower, Offset.zero)
+          ..addPath(fold, Offset.zero)
+          ..addPath(deep, Offset.zero);
+        canvas.drawShadow(all, const Color(0x99000000), 0.8 * u, false);
         final rect = Rect.fromLTWH(0, 0, size.width, size.height);
-        Paint gradient(List<Color> colors) => Paint()
+        Paint gradient(
+          List<Color> colors,
+          List<double>? stops, {
+          Alignment begin = Alignment.topRight,
+          Alignment end = Alignment.bottomLeft,
+        }) => Paint()
           ..shader = LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
+            begin: begin,
+            end: end,
             colors: colors,
+            stops: stops,
           ).createShader(rect)
           ..isAntiAlias = true;
         canvas.drawPath(
-          left,
-          gradient([const Color(0xFFFFC266), Skin.orange]),
+          upper,
+          gradient(
+            [
+              const Color(0xFFFFF4B8),
+              const Color(0xFFF8DF6A),
+              const Color(0xFFE5BC32),
+            ],
+            const [0.0, 0.55, 1.0],
+          ),
         );
         canvas.drawPath(
-          right,
-          gradient([Skin.orange, Skin.orangeDeep]),
+          lower,
+          gradient(
+            [
+              const Color(0xFFFFED9A),
+              const Color(0xFFF2CF4A),
+              const Color(0xFFD3A722),
+            ],
+            const [0.0, 0.55, 1.0],
+          ),
         );
         canvas.drawPath(
-          bar,
-          gradient([const Color(0xFFFFC04D), Skin.orange]),
+          fold,
+          gradient([const Color(0xFFD9AE24), const Color(0xFFB58512)], null),
+        );
+        canvas.drawPath(
+          deep,
+          gradient(
+            [
+              const Color(0xFFB5891A),
+              const Color(0xFF8A640C),
+              const Color(0xFF5E4204),
+            ],
+            const [0.0, 0.5, 1.0],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
         );
         final outline = Paint()
-          ..color = const Color(0xFF6B2A00)
+          ..color = const Color(0xCC6B4E06)
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 0.35 * u
+          ..strokeWidth = 0.18 * u
           ..strokeJoin = StrokeJoin.round
           ..isAntiAlias = true;
-        for (final path in [left, right, bar]) {
+        for (final path in [upper, lower, fold, deep]) {
           canvas.drawPath(path, outline);
         }
-        // Faceted highlights echoing the angular app-icon style.
-        canvas.drawLine(
-          p(4.3, 1.3),
-          p(1.4, 8.6),
-          Paint()
-            ..color = const Color(0x88FFFFFF)
-            ..strokeWidth = 0.4 * u
-            ..strokeCap = StrokeCap.round,
-        );
-        canvas.drawLine(
-          p(3.4, 5.9),
-          p(6.2, 5.9),
-          Paint()
-            ..color = const Color(0x66FFFFFF)
-            ..strokeWidth = 0.35 * u
-            ..strokeCap = StrokeCap.round,
-        );
+        // Soft specular edges for a polished metal look.
+        final highlight = Paint()
+          ..color = const Color(0x66FFFFFF)
+          ..strokeWidth = 0.28 * u
+          ..strokeCap = StrokeCap.round
+          ..isAntiAlias = true;
+        canvas.drawLine(p(5.95, 0.78), p(8.25, 0.78), highlight);
+        canvas.drawLine(p(5.55, 0.95), p(1.85, 4.65), highlight);
+        canvas.drawLine(p(5.95, 4.97), p(8.25, 4.97), highlight);
+        canvas.drawLine(p(5.55, 5.15), p(3.75, 6.95), highlight);
         break;
     }
   }

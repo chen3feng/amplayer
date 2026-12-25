@@ -34,7 +34,7 @@ Each release ships packages for every platform:
 - **Two switchable skins** — **Original** (default): indigo panels, steel buttons,
   green seven-segment LCD, gold faders/knobs and blue playlist selection; and
   **Bento**: dark graphite panels, silver buttons, white display and blue accents.
-  The corner logo is an orange angular "A" mark inspired by the app icon.
+  The corner logo is a faceted gold mark inspired by the Flutter app icon.
   Pick either from the main menu (W → Theme); the choice is persisted. The main
   window title bar is branded **AMPLAYER**.
 - **Main Player**
