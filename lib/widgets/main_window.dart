@@ -150,6 +150,11 @@ class MainWindow extends StatelessWidget {
           'Theme: Bento',
           checked: c.theme == AppTheme.bento,
         ),
+        skinMenuItem(
+          'theme_modern',
+          'Theme: Modern',
+          checked: c.theme == AppTheme.modern,
+        ),
         const PopupMenuDivider(height: 8),
         skinMenuItem('shortcuts', 'Keyboard shortcuts...'),
         skinMenuItem('about', 'About amplayer'),
@@ -180,6 +185,9 @@ class MainWindow extends StatelessWidget {
             break;
           case 'theme_bento':
             c.setTheme(AppTheme.bento);
+            break;
+          case 'theme_modern':
+            c.setTheme(AppTheme.modern);
             break;
           case 'shortcuts':
             await showShortcutsDialog(context);
@@ -274,9 +282,8 @@ class _BalanceControl extends StatelessWidget {
         : pct < 0
         ? 'Balance left ${-pct}%'
         : 'Balance right $pct%';
-    final labelStyle = SkinText.label(
-      11,
-    ).copyWith(color: Skin.textDim, letterSpacing: 0);
+    final labelStyle = SkinText.label(11)
+        .copyWith(color: Skin.textDim, letterSpacing: 0);
     return SizedBox(
       height: 22,
       child: Row(
@@ -289,10 +296,7 @@ class _BalanceControl extends StatelessWidget {
             child: Tooltip(
               message: '$label (double-click to center)',
               waitDuration: const Duration(milliseconds: 450),
-              child: BalanceSlider(
-                value: c.balance,
-                onChanged: c.setBalance,
-              ),
+              child: BalanceSlider(value: c.balance, onChanged: c.setBalance),
             ),
           ),
           SizedBox(
@@ -323,7 +327,7 @@ class _DisplayScreen extends StatelessWidget {
     return Container(
       decoration: screenDecoration(),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(3),
+        borderRadius: BorderRadius.circular(Skin.screenContentRadius),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
           child: Column(

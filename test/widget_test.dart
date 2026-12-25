@@ -162,8 +162,9 @@ void main() {
     expect(find.text('Add dir...'), findsOneWidget);
   });
 
-  testWidgets('Main menu switches between Original and Bento themes',
-      (tester) async {
+  testWidgets('Main menu switches between Original, Bento and Modern themes', (
+    tester,
+  ) async {
     final c = await _testController();
     await tester.pumpWidget(
       MaterialApp(
@@ -172,23 +173,49 @@ void main() {
         ),
       ),
     );
-    await tester.tap(find.byTooltip('Main menu').first);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.tap(find.text('Theme: Bento'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
+    Future<void> choose(String label) async {
+      await tester.tap(find.byTooltip('Main menu').first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.text(label));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    await choose('Theme: Bento');
     expect(c.theme, AppTheme.bento);
     expect(Skin.palette, SkinPalette.bento);
+    expect(Skin.style, SkinStyle.glossy);
 
-    await tester.tap(find.byTooltip('Main menu').first);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.tap(find.text('Theme: Original'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
+    await choose('Theme: Modern');
+    expect(c.theme, AppTheme.modern);
+    expect(Skin.palette, SkinPalette.modern);
+    expect(Skin.style, SkinStyle.modern);
+
+    await choose('Theme: Original');
     expect(c.theme, AppTheme.original);
     expect(Skin.palette, SkinPalette.original);
+    expect(Skin.style, SkinStyle.classic);
+  });
+
+  test('Themes combine palettes with their surface styles', () {
+    addTearDown(() => Skin.applyTheme(AppTheme.original));
+    Skin.applyTheme(AppTheme.original);
+    expect(Skin.style, SkinStyle.classic);
+    expect(raisedDecoration(), isA<BevelDecoration>());
+    expect(Skin.windowDecoration, isA<BevelDecoration>());
+    expect(insetDecoration(), isA<BevelDecoration>());
+
+    Skin.applyTheme(AppTheme.bento);
+    expect(Skin.style, SkinStyle.glossy);
+    expect(raisedDecoration(), isA<BoxDecoration>());
+    expect(raisedDecoration(pressed: true), isA<BoxDecoration>());
+
+    Skin.applyTheme(AppTheme.modern);
+    expect(Skin.palette, SkinPalette.modern);
+    expect(Skin.style, SkinStyle.modern);
+    expect(raisedDecoration(), isA<BoxDecoration>());
+    expect(Skin.screenRadius, 12);
   });
 
   testWidgets('Playlist filter narrows the visible tracks', (tester) async {
@@ -699,8 +726,9 @@ void main() {
     expect(find.text('KEYBOARD SHORTCUTS'), findsOneWidget);
   });
 
-  testWidgets('Playlist keyboard navigation selects and Enter plays',
-      (tester) async {
+  testWidgets('Playlist keyboard navigation selects and Enter plays', (
+    tester,
+  ) async {
     final c = await _testController();
     addTearDown(() {
       tester.view.resetPhysicalSize();
@@ -775,7 +803,7 @@ void main() {
     expect(c.playing, isFalse);
   });
 
-  test('Theme defaults to Original and persists the Bento option', () async {
+  test('Theme defaults to Original and persists theme choices', () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     final c = PlayerController(prefs, bindAudio: false);
@@ -792,8 +820,18 @@ void main() {
     expect(c2.theme, AppTheme.bento);
     expect(Skin.palette, SkinPalette.bento);
 
-    c2.setTheme(AppTheme.original);
+    c2.setTheme(AppTheme.modern);
+    expect(Skin.palette, SkinPalette.modern);
+    expect(Skin.style, SkinStyle.modern);
+    expect(prefs.getString('theme'), 'modern');
+
+    final c3 = PlayerController(prefs, bindAudio: false);
+    expect(c3.theme, AppTheme.modern);
+    expect(Skin.palette, SkinPalette.modern);
+
+    c3.setTheme(AppTheme.original);
     expect(Skin.palette, SkinPalette.original);
+    expect(Skin.style, SkinStyle.classic);
   });
 
   testWidgets('Cmd/meta shortcut aliases work on macOS', (tester) async {

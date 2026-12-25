@@ -5,10 +5,11 @@
 A Winamp-inspired music player, **remastered** in Flutter for **macOS, Windows, Linux and Android**, to reminisce about my youth.
 
 The classic three-window layout (Main Player, Equalizer, Playlist Editor) is rebuilt
-with crisp vector graphics and anti-aliased typography. The default palette recalls
-the classic Winamp look — indigo panels, steel blue-grey buttons, a green
-LCD and gold faders — and the dark graphite **Bento** look (silver buttons, white
-display, blue accents) is available as a switchable theme from the main menu.
+with crisp vector graphics and anti-aliased typography. The default **Original**
+theme recalls the classic Winamp look — indigo panels, hard-edged beveled steel
+buttons, a green LCD and gold faders — with switchable **Bento** (dark graphite,
+silver buttons, blue accents) and **Modern** (silver panels, blue LCD, orange
+accents and rounded controls) themes in the main menu.
 
 ## Download
 
@@ -31,12 +32,14 @@ Each release ships packages for every platform:
 
 ## Features
 
-- **Two switchable skins** — **Original** (default): indigo panels, steel buttons,
-  green seven-segment LCD, gold faders/knobs and blue playlist selection; and
-  **Bento**: dark graphite panels, silver buttons, white display and blue accents.
-  The corner logo is a faceted gold mark inspired by the Flutter app icon.
-  Pick either from the main menu (W → Theme); the choice is persisted. The main
-  window title bar is branded **AMPLAYER**.
+- **Three switchable themes** — **Original** (default): indigo panels with
+  hard-edged classic Winamp bevels, steel buttons, green seven-segment LCD, gold
+  faders/knobs and blue playlist selection; **Bento**: dark graphite panels,
+  silver buttons, white display and blue accents; **Modern**: silver panels,
+  blue LCD, orange accents and rounded modern controls. Each theme pairs a
+  palette with its own surface style. The corner logo is a faceted gold mark
+  inspired by the Flutter app icon. Pick a theme from the main menu (W → Theme);
+  the choice is persisted. The main window title bar is branded **AMPLAYER**.
 - **Main Player**
   - Seven-segment elapsed-time display
   - Track title with duration and real bitrate / mono-stereo / sample-rate line
@@ -151,7 +154,7 @@ with all four packages attached.
 lib/
   main.dart                  entry point (initializes Android media session)
   app.dart                   app theme + adaptive scaling stage
-  skin.dart                  theme palettes (Original, Bento), decorations, text styles
+  skin.dart                  theme palettes/styles (Original, Bento, Modern), bevels, text
   models/track.dart          track model + metadata fields
   state/player_controller.dart  SoLoud playback, real EQ, playlist, persistence
   state/spectrum_data.dart   FFT bins -> log-spaced visualizer bars
