@@ -206,6 +206,20 @@ void main() {
     expect(Skin.screenRadius, 12);
   });
 
+  test('Classic theme embosses button text and symbols', () {
+    addTearDown(() => Skin.applyTheme(AppTheme.original));
+    Skin.applyTheme(AppTheme.original);
+    expect(Skin.onButton.computeLuminance(), lessThan(0.2));
+    expect(SkinText.button().shadows, isNotNull);
+    expect(SkinText.button().shadows!.single.offset, const Offset(0.8, 0.8));
+
+    Skin.applyTheme(AppTheme.bento);
+    expect(SkinText.button().shadows, isNull);
+
+    Skin.applyTheme(AppTheme.modern);
+    expect(SkinText.button().shadows, isNull);
+  });
+
   testWidgets('Playlist filter narrows the visible tracks', (tester) async {
     final c = await _testController();
     c.addFiles([

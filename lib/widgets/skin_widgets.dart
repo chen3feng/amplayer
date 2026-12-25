@@ -49,7 +49,12 @@ class _SkinButtonState extends State<SkinButton> {
           : null,
       child: widget.child == null
           ? null
-          : FittedBox(fit: BoxFit.scaleDown, child: widget.child),
+          : Transform.translate(
+              offset: Skin.style.isClassic && pressed
+                  ? const Offset(1, 1)
+                  : Offset.zero,
+              child: FittedBox(fit: BoxFit.scaleDown, child: widget.child),
+            ),
     );
 
     // Without an onTap (e.g. a SkinButton used as the child of a

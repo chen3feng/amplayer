@@ -26,16 +26,7 @@ class MainWindow extends StatelessWidget {
             width: 26,
             height: 26,
             tooltip: 'Main menu',
-            child: Text(
-              'W',
-              style: TextStyle(
-                fontFamily: 'BarlowSemiCondensed',
-                fontSize: 17,
-                fontWeight: FontWeight.w800,
-                color: Skin.onButton,
-                height: 1.0,
-              ),
-            ),
+            child: Text('W', style: SkinText.button(17).copyWith(height: 1.0)),
           ),
         ),
         _mainMenuButton(

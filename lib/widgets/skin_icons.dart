@@ -37,9 +37,31 @@ class SkinIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return CustomPaint(
+    final effective = color ?? Skin.onButton;
+    final icon = CustomPaint(
       size: Size.square(size),
-      painter: _SkinIconPainter(type, color ?? Skin.onButton),
+      painter: _SkinIconPainter(type, effective),
+    );
+    final emboss =
+        Skin.style.isClassic &&
+        type != SkinIconType.logo &&
+        (effective == Skin.onButton || effective == Skin.green);
+    if (!emboss) return icon;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Transform.translate(
+          offset: const Offset(0.8, 0.8),
+          child: CustomPaint(
+            size: Size.square(size),
+            painter: _SkinIconPainter(
+              type,
+              Skin.panelHi.withValues(alpha: 0.95),
+            ),
+          ),
+        ),
+        icon,
+      ],
     );
   }
 }
