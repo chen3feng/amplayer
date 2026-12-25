@@ -43,7 +43,7 @@ class _SkinButtonState extends State<SkinButton> {
       decoration: raisedDecoration(pressed: pressed),
       foregroundDecoration: _hover && !pressed && widget.onTap != null
           ? BoxDecoration(
-              borderRadius: BorderRadius.circular(4),
+              borderRadius: BorderRadius.circular(Skin.buttonRadius),
               color: const Color(0x1FFFFFFF),
             )
           : null,
@@ -135,11 +135,7 @@ class TitleBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       height: 32,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(4),
-        gradient: Skin.titleGradient,
-        border: Border.all(color: Skin.titleBarBorder, width: 1),
-      ),
+      decoration: Skin.titleBarDecoration,
       child: Row(
         children: [
           const SizedBox(width: 2),
@@ -149,11 +145,7 @@ class TitleBar extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
               child: Container(
                 height: 24,
-                decoration: BoxDecoration(
-                  gradient: Skin.titleGradient,
-                  borderRadius: BorderRadius.circular(3),
-                  border: Border.all(color: Skin.titleInnerBorder, width: 1),
-                ),
+                decoration: Skin.titleInnerDecoration,
                 child: Row(
                   children: [
                     const SizedBox(width: 10),
@@ -254,18 +246,7 @@ class WinampWindow extends StatelessWidget {
     return Container(
       width: 550,
       clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(8),
-        gradient: Skin.windowGradient,
-        border: Border.all(color: Skin.windowEdge, width: 2),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x99000000),
-            blurRadius: 14,
-            offset: Offset(0, 6),
-          ),
-        ],
-      ),
+      decoration: Skin.windowDecoration,
       padding: const EdgeInsets.all(4),
       child: Stack(
         children: [
@@ -309,10 +290,7 @@ PopupMenuButton<String> skinMenu({
     color: Skin.menuBg,
     surfaceTintColor: Colors.transparent,
     elevation: 8,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(3),
-      side: BorderSide(color: Skin.menuBorder),
-    ),
+    shape: Skin.menuShape,
     itemBuilder: itemBuilder,
     onSelected: onSelected,
     child: child,
@@ -425,6 +403,7 @@ class _SeekBarState extends State<SeekBar> {
                 display,
                 enabled: widget.enabled,
                 palette: Skin.palette,
+                style: Skin.style,
               ),
             ),
           ),
@@ -438,8 +417,14 @@ class _SeekBarPainter extends CustomPainter {
   final double value;
   final bool enabled;
   final SkinPalette palette;
+  final SkinStyle style;
 
-  _SeekBarPainter(this.value, {required this.enabled, required this.palette});
+  _SeekBarPainter(
+    this.value, {
+    required this.enabled,
+    required this.palette,
+    required this.style,
+  });
 
   List<Color> _knobColors() => enabled
       ? palette.knobGradient
@@ -451,38 +436,56 @@ class _SeekBarPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final cy = size.height / 2;
     final w = size.width;
+    final classic = style.isClassic;
+    final modern = style.isModern;
 
     // Groove
     final grooveRect = Rect.fromLTWH(0, cy - 4, w, 8);
-    final grooveRRect = RRect.fromRectAndRadius(
-      grooveRect,
-      const Radius.circular(2),
-    );
-    canvas.drawRRect(
-      grooveRRect,
-      Paint()
-        ..shader = LinearGradient(
+    if (classic) {
+      paintHardSurface(
+        canvas,
+        grooveRect,
+        gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: palette.seekGroove,
-        ).createShader(grooveRect),
-    );
-    canvas.drawRRect(
-      grooveRRect,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1
-        ..color = palette.sliderGrooveBorder,
-    );
-    canvas.drawLine(
-      Offset(2, cy + 4.6),
-      Offset(w - 2, cy + 4.6),
-      Paint()
-        ..color = palette.sliderHighlight.withValues(alpha: 0.8)
-        ..strokeWidth = 1.2,
-    );
+        ),
+        border: palette.sliderGrooveBorder,
+        highlight: palette.sliderHighlight.withValues(alpha: 0.8),
+        shadow: palette.bevelDark,
+        inset: true,
+      );
+    } else {
+      final grooveRRect = RRect.fromRectAndRadius(
+        grooveRect,
+        Radius.circular(modern ? 4 : 2),
+      );
+      canvas.drawRRect(
+        grooveRRect,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: palette.seekGroove,
+          ).createShader(grooveRect),
+      );
+      canvas.drawRRect(
+        grooveRRect,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1
+          ..color = palette.sliderGrooveBorder,
+      );
+      canvas.drawLine(
+        Offset(2, cy + 4.6),
+        Offset(w - 2, cy + 4.6),
+        Paint()
+          ..color = palette.sliderHighlight.withValues(alpha: 0.8)
+          ..strokeWidth = 1.2,
+      );
+    }
 
-    // Played portion: Bento blue fill from the start to the thumb centre.
+    // Played portion from the start to the thumb centre.
     const knobW = 30.0;
     const knobH = 22.0;
     final kx = value * (w - knobW);
@@ -491,7 +494,7 @@ class _SeekBarPainter extends CustomPainter {
       final fillRect = Rect.fromLTWH(1.5, cy - 2.5, fillW - 1.5, 5);
       final fillRRect = RRect.fromRectAndRadius(
         fillRect,
-        const Radius.circular(2),
+        Radius.circular(classic ? 0 : (modern ? 3 : 2)),
       );
       canvas.drawRRect(
         fillRRect,
@@ -506,34 +509,51 @@ class _SeekBarPainter extends CustomPainter {
 
     // Thumb
     final knobRect = Rect.fromLTWH(kx, cy - knobH / 2, knobW, knobH);
-    final knobRRect = RRect.fromRectAndRadius(
-      knobRect,
-      const Radius.circular(3),
-    );
-
-    canvas.drawRRect(
-      knobRRect.shift(const Offset(0, 1.5)),
-      Paint()
-        ..color = const Color(0x77000000)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5),
-    );
-    canvas.drawRRect(
-      knobRRect,
-      Paint()
-        ..shader = LinearGradient(
+    if (classic) {
+      paintHardSurface(
+        canvas,
+        knobRect,
+        gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: _knobColors(),
           stops: const [0.0, 0.5, 1.0],
-        ).createShader(knobRect),
-    );
-    canvas.drawRRect(
-      knobRRect,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.2
-        ..color = palette.knobBorder,
-    );
+        ),
+        border: palette.knobBorder,
+        highlight: palette.knobGripHighlight,
+        shadow: palette.knobGrip,
+        dropShadow: true,
+      );
+    } else {
+      final knobRRect = RRect.fromRectAndRadius(
+        knobRect,
+        Radius.circular(modern ? 5 : 3),
+      );
+      canvas.drawRRect(
+        knobRRect.shift(const Offset(0, 1.5)),
+        Paint()
+          ..color = const Color(0x77000000)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5),
+      );
+      canvas.drawRRect(
+        knobRRect,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: _knobColors(),
+            stops: const [0.0, 0.5, 1.0],
+          ).createShader(knobRect),
+      );
+      canvas.drawRRect(
+        knobRRect,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2
+          ..color = palette.knobBorder,
+      );
+    }
+
     // Thumb grip line
     final gripPaint = Paint()
       ..color = palette.knobGrip
@@ -551,7 +571,10 @@ class _SeekBarPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _SeekBarPainter old) =>
-      old.value != value || old.enabled != enabled || old.palette != palette;
+      old.value != value ||
+      old.enabled != enabled ||
+      old.palette != palette ||
+      old.style != style;
 }
 
 /// Vertical equalizer fader.
@@ -613,6 +636,7 @@ class _VerticalSliderState extends State<VerticalSlider> {
                 t: t,
                 enabled: widget.enabled,
                 palette: Skin.palette,
+                style: Skin.style,
               ),
             ),
           ),
@@ -626,11 +650,13 @@ class _VSliderPainter extends CustomPainter {
   final double t;
   final bool enabled;
   final SkinPalette palette;
+  final SkinStyle style;
 
   _VSliderPainter({
     required this.t,
     required this.enabled,
     required this.palette,
+    required this.style,
   });
 
   List<Color> _knobColors() => enabled
@@ -643,72 +669,107 @@ class _VSliderPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final cx = size.width / 2;
     final h = size.height;
+    final classic = style.isClassic;
+    final modern = style.isModern;
 
     // Recessed groove
     final grooveRect = Rect.fromLTWH(cx - 4, 4, 8, h - 8);
-    final grooveRRect = RRect.fromRectAndRadius(
-      grooveRect,
-      const Radius.circular(4),
-    );
-    canvas.drawRRect(
-      grooveRRect,
-      Paint()
-        ..shader = LinearGradient(
+    if (classic) {
+      paintHardSurface(
+        canvas,
+        grooveRect,
+        gradient: LinearGradient(
           begin: Alignment.centerLeft,
           end: Alignment.centerRight,
           colors: palette.sliderGroove,
           stops: const [0.0, 0.45, 0.75, 1.0],
-        ).createShader(grooveRect),
-    );
-    canvas.drawRRect(
-      grooveRRect,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1
-        ..color = palette.sliderGrooveBorder,
-    );
-    // Right-side highlight next to the groove
-    canvas.drawLine(
-      Offset(cx + 6.2, 6),
-      Offset(cx + 6.2, h - 6),
-      Paint()
-        ..color = palette.sliderHighlight.withValues(alpha: 0.8)
-        ..strokeWidth = 1.2,
-    );
+        ),
+        border: palette.sliderGrooveBorder,
+        highlight: palette.sliderHighlight.withValues(alpha: 0.8),
+        shadow: palette.bevelDark,
+        inset: true,
+      );
+    } else {
+      final grooveRRect = RRect.fromRectAndRadius(
+        grooveRect,
+        Radius.circular(modern ? 4 : 4),
+      );
+      canvas.drawRRect(
+        grooveRRect,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.centerLeft,
+            end: Alignment.centerRight,
+            colors: palette.sliderGroove,
+            stops: const [0.0, 0.45, 0.75, 1.0],
+          ).createShader(grooveRect),
+      );
+      canvas.drawRRect(
+        grooveRRect,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1
+          ..color = palette.sliderGrooveBorder,
+      );
+      // Right-side highlight next to the groove
+      canvas.drawLine(
+        Offset(cx + 6.2, 6),
+        Offset(cx + 6.2, h - 6),
+        Paint()
+          ..color = palette.sliderHighlight.withValues(alpha: 0.8)
+          ..strokeWidth = 1.2,
+      );
+    }
 
     // Thumb
     const knobW = 32.0;
     const knobH = 18.0;
     final ky = (1 - t) * (h - knobH);
     final knobRect = Rect.fromLTWH(cx - knobW / 2, ky, knobW, knobH);
-    final knobRRect = RRect.fromRectAndRadius(
-      knobRect,
-      const Radius.circular(3),
-    );
-
-    canvas.drawRRect(
-      knobRRect.shift(const Offset(0, 1.5)),
-      Paint()
-        ..color = const Color(0x77000000)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5),
-    );
-    canvas.drawRRect(
-      knobRRect,
-      Paint()
-        ..shader = LinearGradient(
+    if (classic) {
+      paintHardSurface(
+        canvas,
+        knobRect,
+        gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: _knobColors(),
           stops: const [0.0, 0.5, 1.0],
-        ).createShader(knobRect),
-    );
-    canvas.drawRRect(
-      knobRRect,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.2
-        ..color = palette.knobBorder,
-    );
+        ),
+        border: palette.knobBorder,
+        highlight: palette.knobGripHighlight,
+        shadow: palette.knobGrip,
+        dropShadow: true,
+      );
+    } else {
+      final knobRRect = RRect.fromRectAndRadius(
+        knobRect,
+        Radius.circular(modern ? 5 : 3),
+      );
+      canvas.drawRRect(
+        knobRRect.shift(const Offset(0, 1.5)),
+        Paint()
+          ..color = const Color(0x77000000)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5),
+      );
+      canvas.drawRRect(
+        knobRRect,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: _knobColors(),
+            stops: const [0.0, 0.5, 1.0],
+          ).createShader(knobRect),
+      );
+      canvas.drawRRect(
+        knobRRect,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2
+          ..color = palette.knobBorder,
+      );
+    }
 
     // Center groove line on the thumb
     final midY = ky + knobH / 2;
@@ -731,7 +792,10 @@ class _VSliderPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _VSliderPainter old) =>
-      old.t != t || old.enabled != enabled || old.palette != palette;
+      old.t != t ||
+      old.enabled != enabled ||
+      old.palette != palette ||
+      old.style != style;
 }
 
 /// Compact horizontal volume slider for the main window.
@@ -781,6 +845,7 @@ class _VolumeSliderState extends State<VolumeSlider> {
                 v,
                 muted: widget.muted,
                 palette: Skin.palette,
+                style: Skin.style,
               ),
             ),
           ),
@@ -794,11 +859,13 @@ class _VolumeSliderPainter extends CustomPainter {
   final double value;
   final bool muted;
   final SkinPalette palette;
+  final SkinStyle style;
 
   _VolumeSliderPainter(
     this.value, {
     required this.muted,
     required this.palette,
+    required this.style,
   });
 
   @override
@@ -807,25 +874,42 @@ class _VolumeSliderPainter extends CustomPainter {
     final w = size.width;
     const knobW = 12.0;
     const knobH = 16.0;
+    final classic = style.isClassic;
+    final modern = style.isModern;
 
     // Recessed groove
     final groove = Rect.fromLTWH(0, cy - 3, w, 6);
-    final gr = RRect.fromRectAndRadius(groove, const Radius.circular(2));
-    canvas.drawRRect(gr, Paint()..color = palette.volumeGroove);
-    canvas.drawRRect(
-      gr,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1
-        ..color = palette.volumeGrooveBorder,
-    );
+    if (classic) {
+      paintHardSurface(
+        canvas,
+        groove,
+        color: palette.volumeGroove,
+        border: palette.volumeGrooveBorder,
+        highlight: palette.sliderHighlight.withValues(alpha: 0.8),
+        shadow: palette.bevelDark,
+        inset: true,
+      );
+    } else {
+      final gr = RRect.fromRectAndRadius(
+        groove,
+        Radius.circular(modern ? 4 : 2),
+      );
+      canvas.drawRRect(gr, Paint()..color = palette.volumeGroove);
+      canvas.drawRRect(
+        gr,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1
+          ..color = palette.volumeGrooveBorder,
+      );
+    }
 
     // Level fill
     final fillW = (w - knobW) * value + knobW / 2;
     if (fillW > 1) {
       final fr = RRect.fromRectAndRadius(
         Rect.fromLTWH(1, cy - 2, fillW - 1, 4),
-        const Radius.circular(1.5),
+        Radius.circular(classic ? 0 : (modern ? 2 : 1.5)),
       );
       canvas.drawRRect(
         fr,
@@ -840,38 +924,59 @@ class _VolumeSliderPainter extends CustomPainter {
 
     // Thumb
     final kx = value * (w - knobW);
-    final kr = RRect.fromRectAndRadius(
-      Rect.fromLTWH(kx, cy - knobH / 2, knobW, knobH),
-      const Radius.circular(2),
-    );
-    canvas.drawRRect(
-      kr.shift(const Offset(0, 1)),
-      Paint()
-        ..color = const Color(0x77000000)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.5),
-    );
-    canvas.drawRRect(
-      kr,
-      Paint()
-        ..shader = LinearGradient(
+    final knobRect = Rect.fromLTWH(kx, cy - knobH / 2, knobW, knobH);
+    if (classic) {
+      paintHardSurface(
+        canvas,
+        knobRect,
+        gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: palette.knobGradient,
           stops: const [0.0, 0.5, 1.0],
-        ).createShader(Rect.fromLTWH(kx, cy - knobH / 2, knobW, knobH)),
-    );
-    canvas.drawRRect(
-      kr,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.1
-        ..color = palette.knobBorder,
-    );
+        ),
+        border: palette.knobBorder,
+        highlight: palette.knobGripHighlight,
+        shadow: palette.knobGrip,
+        dropShadow: true,
+      );
+    } else {
+      final kr = RRect.fromRectAndRadius(
+        knobRect,
+        Radius.circular(modern ? 5 : 2),
+      );
+      canvas.drawRRect(
+        kr.shift(const Offset(0, 1)),
+        Paint()
+          ..color = const Color(0x77000000)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.5),
+      );
+      canvas.drawRRect(
+        kr,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: palette.knobGradient,
+            stops: const [0.0, 0.5, 1.0],
+          ).createShader(knobRect),
+      );
+      canvas.drawRRect(
+        kr,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.1
+          ..color = palette.knobBorder,
+      );
+    }
   }
 
   @override
   bool shouldRepaint(covariant _VolumeSliderPainter old) =>
-      old.value != value || old.muted != muted || old.palette != palette;
+      old.value != value ||
+      old.muted != muted ||
+      old.palette != palette ||
+      old.style != style;
 }
 
 /// Compact horizontal balance slider (-1 = left, 0 = center, +1 = right).
@@ -916,7 +1021,11 @@ class _BalanceSliderState extends State<BalanceSlider> {
           child: SizedBox(
             height: 22,
             child: CustomPaint(
-              painter: _BalanceSliderPainter(v, palette: Skin.palette),
+              painter: _BalanceSliderPainter(
+                v,
+                palette: Skin.palette,
+                style: Skin.style,
+              ),
             ),
           ),
         );
@@ -928,8 +1037,13 @@ class _BalanceSliderState extends State<BalanceSlider> {
 class _BalanceSliderPainter extends CustomPainter {
   final double value;
   final SkinPalette palette;
+  final SkinStyle style;
 
-  _BalanceSliderPainter(this.value, {required this.palette});
+  _BalanceSliderPainter(
+    this.value, {
+    required this.palette,
+    required this.style,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -937,17 +1051,34 @@ class _BalanceSliderPainter extends CustomPainter {
     final w = size.width;
     const knobW = 12.0;
     const knobH = 16.0;
+    final classic = style.isClassic;
+    final modern = style.isModern;
 
     final groove = Rect.fromLTWH(0, cy - 3, w, 6);
-    final gr = RRect.fromRectAndRadius(groove, const Radius.circular(2));
-    canvas.drawRRect(gr, Paint()..color = palette.volumeGroove);
-    canvas.drawRRect(
-      gr,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1
-        ..color = palette.volumeGrooveBorder,
-    );
+    if (classic) {
+      paintHardSurface(
+        canvas,
+        groove,
+        color: palette.volumeGroove,
+        border: palette.volumeGrooveBorder,
+        highlight: palette.sliderHighlight.withValues(alpha: 0.8),
+        shadow: palette.bevelDark,
+        inset: true,
+      );
+    } else {
+      final gr = RRect.fromRectAndRadius(
+        groove,
+        Radius.circular(modern ? 4 : 2),
+      );
+      canvas.drawRRect(gr, Paint()..color = palette.volumeGroove);
+      canvas.drawRRect(
+        gr,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1
+          ..color = palette.volumeGrooveBorder,
+      );
+    }
 
     // Center detent tick.
     final centerX = w / 2;
@@ -968,47 +1099,64 @@ class _BalanceSliderPainter extends CustomPainter {
     if (fillRight - fillLeft > 1) {
       final fr = RRect.fromRectAndRadius(
         Rect.fromLTRB(fillLeft, cy - 2, fillRight, cy + 2),
-        const Radius.circular(1.5),
+        Radius.circular(classic ? 0 : (modern ? 2 : 1.5)),
       );
       canvas.drawRRect(
         fr,
         Paint()
-          ..shader = LinearGradient(
-            colors: [palette.greenDim, palette.green],
-          ).createShader(Rect.fromLTWH(0, cy - 2, w, 4)),
+          ..shader = LinearGradient(colors: [palette.greenDim, palette.green])
+              .createShader(Rect.fromLTWH(0, cy - 2, w, 4)),
       );
     }
 
-    final kr = RRect.fromRectAndRadius(
-      Rect.fromLTWH(kx, cy - knobH / 2, knobW, knobH),
-      const Radius.circular(2),
-    );
-    canvas.drawRRect(
-      kr.shift(const Offset(0, 1)),
-      Paint()
-        ..color = const Color(0x77000000)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.5),
-    );
-    canvas.drawRRect(
-      kr,
-      Paint()
-        ..shader = LinearGradient(
+    final knobRect = Rect.fromLTWH(kx, cy - knobH / 2, knobW, knobH);
+    if (classic) {
+      paintHardSurface(
+        canvas,
+        knobRect,
+        gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: palette.knobGradient,
           stops: const [0.0, 0.5, 1.0],
-        ).createShader(Rect.fromLTWH(kx, cy - knobH / 2, knobW, knobH)),
-    );
-    canvas.drawRRect(
-      kr,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.1
-        ..color = palette.knobBorder,
-    );
+        ),
+        border: palette.knobBorder,
+        highlight: palette.knobGripHighlight,
+        shadow: palette.knobGrip,
+        dropShadow: true,
+      );
+    } else {
+      final kr = RRect.fromRectAndRadius(
+        knobRect,
+        Radius.circular(modern ? 5 : 2),
+      );
+      canvas.drawRRect(
+        kr.shift(const Offset(0, 1)),
+        Paint()
+          ..color = const Color(0x77000000)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.5),
+      );
+      canvas.drawRRect(
+        kr,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: palette.knobGradient,
+            stops: const [0.0, 0.5, 1.0],
+          ).createShader(knobRect),
+      );
+      canvas.drawRRect(
+        kr,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.1
+          ..color = palette.knobBorder,
+      );
+    }
   }
 
   @override
   bool shouldRepaint(covariant _BalanceSliderPainter old) =>
-      old.value != value || old.palette != palette;
+      old.value != value || old.palette != palette || old.style != style;
 }

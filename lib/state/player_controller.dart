@@ -160,13 +160,16 @@ class PlayerController extends ChangeNotifier {
   Future<bool>? _initFuture;
   AudioSource? _source;
   SoundHandle? _handle;
+
   /// Every voice started by this controller that may still be playing.
   /// Normally at most one, but tracking them all lets a track switch stop a
   /// voice even if its handle was lost to a concurrent load.
   final Set<SoundHandle> _liveHandles = {};
+
   /// Monotonic id of the latest [playIndex] request. Async loads compare
   /// against it so a slow, superseded load never starts a second voice.
   int _playToken = 0;
+
   /// Serializes voice teardown so a new track waits for the previous stop.
   Future<void> _stopChain = Future<void>.value();
   Timer? _posTimer;
@@ -243,9 +246,11 @@ class PlayerController extends ChangeNotifier {
     eqPresetName = _prefs.getString('eqPreset') ?? 'Flat';
     showEq = _prefs.getBool('showEq') ?? true;
     showPlaylist = _prefs.getBool('showPlaylist') ?? true;
-    theme = _prefs.getString('theme') == AppTheme.bento.name
-        ? AppTheme.bento
-        : AppTheme.original;
+    final themeName = _prefs.getString('theme');
+    theme = AppTheme.values.firstWhere(
+      (t) => t.name == themeName,
+      orElse: () => AppTheme.original,
+    );
     Skin.applyTheme(theme);
     playlistName = _prefs.getString('playlistName') ?? 'PLAYLIST 001';
     if (currentIndex >= 0) selected.add(currentIndex);
