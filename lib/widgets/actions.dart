@@ -214,7 +214,7 @@ Future<void> showMediaLibrary(BuildContext context, PlayerController c) {
                                             fontSize: 16,
                                             fontWeight: FontWeight.w600,
                                             color: isCur
-                                                ? Colors.white
+                                                ? Skin.selectionText
                                                 : Skin.textLight,
                                           ),
                                         ),
@@ -493,14 +493,14 @@ class _JumpToTrackDialogState extends State<_JumpToTrackDialog> {
                     autofocus: true,
                     onChanged: (v) => setState(() => _query = v),
                     onSubmitted: (_) => _playFirst(),
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: 'BarlowSemiCondensed',
                       fontSize: 16,
                       fontWeight: FontWeight.w500,
-                      color: Colors.white,
+                      color: Skin.textLight,
                       height: 1.1,
                     ),
-                    cursorColor: Colors.white,
+                    cursorColor: Skin.textLight,
                     cursorWidth: 1.5,
                     decoration: InputDecoration(
                       isCollapsed: true,
@@ -584,7 +584,7 @@ class _JumpToTrackDialogState extends State<_JumpToTrackDialog> {
                                           fontSize: 16,
                                           fontWeight: FontWeight.w600,
                                           color: isCur
-                                              ? Colors.white
+                                              ? Skin.selectionText
                                               : Skin.textLight,
                                         ),
                                       ),

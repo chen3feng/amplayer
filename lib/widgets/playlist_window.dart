@@ -197,8 +197,7 @@ class _PlaylistWindowState extends State<PlaylistWindow> {
             _moveCursorToEdge(c, first: true),
         const SingleActivator(LogicalKeyboardKey.end): () =>
             _moveCursorToEdge(c, first: false),
-        const SingleActivator(LogicalKeyboardKey.enter): () =>
-            _playSelected(c),
+        const SingleActivator(LogicalKeyboardKey.enter): () => _playSelected(c),
         const SingleActivator(LogicalKeyboardKey.numpadEnter): () =>
             _playSelected(c),
       },
@@ -215,7 +214,7 @@ class _PlaylistWindowState extends State<PlaylistWindow> {
           child: Container(
             foregroundDecoration: _listFocused
                 ? BoxDecoration(
-                    borderRadius: BorderRadius.circular(3),
+                    borderRadius: BorderRadius.circular(Skin.insetRadius),
                     border: Border.all(
                       color: Skin.blueHi.withValues(alpha: 0.75),
                       width: 1,
@@ -446,14 +445,14 @@ class _PlaylistWindowState extends State<PlaylistWindow> {
               child: TextField(
                 controller: _filterCtrl,
                 onChanged: c.setFilter,
-                style: const TextStyle(
+                style: TextStyle(
                   fontFamily: 'BarlowSemiCondensed',
                   fontSize: 16,
                   fontWeight: FontWeight.w500,
-                  color: Colors.white,
+                  color: Skin.textLight,
                   height: 1.1,
                 ),
-                cursorColor: Colors.white,
+                cursorColor: Skin.textLight,
                 cursorWidth: 1.5,
                 decoration: InputDecoration(
                   isCollapsed: true,

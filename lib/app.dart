@@ -27,7 +27,7 @@ class AmplayerApp extends StatelessWidget {
         highlightColor: Colors.transparent,
         hoverColor: Colors.transparent,
         textSelectionTheme: TextSelectionThemeData(
-          cursorColor: Colors.white,
+          cursorColor: Skin.textLight,
           selectionColor: Skin.blueHi.withValues(alpha: 0.35),
         ),
       ),

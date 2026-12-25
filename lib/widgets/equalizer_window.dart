@@ -73,7 +73,9 @@ class EqualizerWindow extends StatelessWidget {
                       ),
                     ),
                     child: ClipRRect(
-                      borderRadius: BorderRadius.circular(2),
+                      borderRadius: BorderRadius.circular(
+                        Skin.insetContentRadius,
+                      ),
                       child: CustomPaint(
                         painter: EqGraphPainter(
                           bands: c.eqBands,

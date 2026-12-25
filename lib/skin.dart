@@ -2,8 +2,9 @@ import 'package:flutter/material.dart';
 
 /// Selectable colour schemes. [original] reproduces the NeoAmp / Winamp3-style
 /// indigo panels, steel buttons, green LCD and gold faders; [bento] is the
-/// dark graphite Winamp 5.9 Bento palette.
-enum AppTheme { original, bento }
+/// dark graphite Winamp 5.9 Bento palette; [modern] uses the Winamp 5 Modern
+/// silver / blue LCD / orange accent palette.
+enum AppTheme { original, bento, modern }
 
 /// Immutable colour palette for one theme.
 class SkinPalette {
@@ -35,7 +36,7 @@ class SkinPalette {
   final List<Color> playlistCurrent, playlistCurrentBorder;
   final List<Color> playlistSelected, playlistSelectedBorder;
   final Color scrollThumb, scrollTrack, scrollBorder;
-  final Color selectionOverlay, hintColor;
+  final Color selectionOverlay, selectionText, hintColor;
   final List<Color> appBg;
   final Color displayColor, displayDim;
 
@@ -117,6 +118,7 @@ class SkinPalette {
     required this.scrollTrack,
     required this.scrollBorder,
     required this.selectionOverlay,
+    required this.selectionText,
     required this.hintColor,
     required this.appBg,
     required this.displayColor,
@@ -227,6 +229,7 @@ class SkinPalette {
     scrollTrack: Color(0xFF13131E),
     scrollBorder: Color(0xFF2A2A44),
     selectionOverlay: Color(0x332B2BDA),
+    selectionText: Color(0xFFFFFFFF),
     hintColor: Color(0xFF6F7682),
     appBg: [Color(0xFF24243A), Color(0xFF11111C), Color(0xFF07070D)],
     displayColor: Color(0xFF00E200),
@@ -337,27 +340,670 @@ class SkinPalette {
     scrollTrack: Color(0xFF15181B),
     scrollBorder: Color(0xFF2C3034),
     selectionOverlay: Color(0x332F55FF),
+    selectionText: Color(0xFFFFFFFF),
     hintColor: Color(0xFF555B63),
     appBg: [Color(0xFF24262A), Color(0xFF111214), Color(0xFF08090A)],
     displayColor: Color(0xFFF4F6F8),
     displayDim: Color(0xFF14181A),
   );
+
+  /// Winamp 5 Modern-inspired silver / blue LCD / orange accent palette.
+  static const SkinPalette modern = SkinPalette(
+    label: 'Modern',
+    windowEdge: Color(0xFF6E7781),
+    panelHi: Color(0xFFFFFFFF),
+    panelLo: Color(0xFF7A838D),
+    bevelDark: Color(0xFF8A939D),
+    textDark: Color(0xFF1A2026),
+    textLight: Color(0xFF1E252C),
+    textDim: Color(0xFF56616C),
+    onButton: Color(0xFF1F262D),
+    screenTop: Color(0xFF123A78),
+    screenMid: Color(0xFF0A2552),
+    screenBottom: Color(0xFF061A3D),
+    green: Color(0xFFFF7A00),
+    greenGlow: Color(0xFFFFB15C),
+    greenDim: Color(0xFF8A4200),
+    teal: Color(0xFF2D7FF9),
+    gold: Color(0xFFFF7A00),
+    goldBright: Color(0xFFFFA64D),
+    goldDark: Color(0xFF9A4A00),
+    yellow: Color(0xFFFFB347),
+    red: Color(0xFFE5484D),
+    orange: Color(0xFFFF7A00),
+    orangeDeep: Color(0xFFD95F00),
+    accent: Color(0xFF2D7FF9),
+    accentBright: Color(0xFF7FBBFF),
+    blueHi: Color(0xFF5FA8FF),
+    blue: Color(0xFF2D7FF9),
+    blueLo: Color(0xFF1B5FCC),
+    titleBarBorder: Color(0xFF7A848E),
+    titleInnerBorder: Color(0xFFA8B1BA),
+    titleRule: Color(0xFF2D7FF9),
+    titleRuleBright: Color(0xFF7FBBFF),
+    ledBorderOn: Color(0xFFB35600),
+    ledBorderOff: Color(0xFF8A949E),
+    menuBg: Color(0xFFF3F5F7),
+    menuBorder: Color(0xFF9AA4AE),
+    insetFill: Color(0xFFF2F4F6),
+    insetBorder: Color(0xFF8F99A3),
+    screenBorder: Color(0xFF6B7580),
+    buttonGradient: [
+      Color(0xFFFFFFFF),
+      Color(0xFFE8ECF0),
+      Color(0xFFCDD3DA),
+      Color(0xFFAFB7C0),
+    ],
+    buttonPressedGradient: [
+      Color(0xFF9AA4AE),
+      Color(0xFFBCC4CC),
+      Color(0xFFA4AEB8),
+    ],
+    buttonBorder: Color(0xFF6F7983),
+    buttonPressedBorder: Color(0xFF525C66),
+    windowGradient: [
+      Color(0xFFE6EAEE),
+      Color(0xFFD3D9DF),
+      Color(0xFFC1C8D0),
+      Color(0xFFCCD2D9),
+    ],
+    titleGradient: [Color(0xFFEDF0F3), Color(0xFFD7DDE3), Color(0xFFC3CAD2)],
+    screenGradient: [Color(0xFF123A78), Color(0xFF0A2552), Color(0xFF061A3D)],
+    seekGroove: [Color(0xFFB9C1C9), Color(0xFFD9DFE4), Color(0xFFC7CED6)],
+    sliderGroove: [
+      Color(0xFF9FA8B2),
+      Color(0xFFDCE1E6),
+      Color(0xFFC2C9D1),
+      Color(0xFFEEF1F4),
+    ],
+    knobGradient: [Color(0xFFFFFFFF), Color(0xFFDDE3E9), Color(0xFFAAB3BC)],
+    sliderGrooveBorder: Color(0xFF7E8892),
+    sliderHighlight: Color(0xFFFFFFFF),
+    knobBorder: Color(0xFF6E7882),
+    knobGrip: Color(0xFF5A646E),
+    knobGripHighlight: Color(0xFFFFFFFF),
+    volumeGroove: Color(0xFF9FA8B2),
+    volumeGrooveBorder: Color(0xFF7A848E),
+    mutedFill: [Color(0xFF9AA3AD), Color(0xFFC1C8CF)],
+    seekFill: [Color(0xFF1B5FCC), Color(0xFF2D7FF9), Color(0xFF7FBBFF)],
+    seekFillDisabled: [Color(0xFF9AA4AE), Color(0xFFC1C8CF)],
+    spectrumColors: [
+      Color(0xFF2D7FF9),
+      Color(0xFF5FA8FF),
+      Color(0xFF9CCBFF),
+      Color(0xFFFFC266),
+      Color(0xFFFF7A00),
+    ],
+    spectrumPeak: Color(0xFFFFFFFF),
+    spectrumBaseline: Color(0xFF2D7FF9),
+    spectrumReflection: Color(0x332D7FF9),
+    eqGrid: Color(0xFF1E4E8A),
+    eqGridBright: Color(0xFF2D6FC4),
+    eqCurveDisabled: Color(0xFF4B6482),
+    eqCurveDot: Color(0xFFEAF3FF),
+    eqGraphBg: [Color(0xFF0A1F40), Color(0xFF041126)],
+    playlistBg: [Color(0xFFF7F9FB), Color(0xFFE9EDF1)],
+    playlistCurrent: [Color(0xFF2D7FF9), Color(0xFF1B5FCC)],
+    playlistCurrentBorder: [Color(0xFF8FC1FF), Color(0xFF12428F)],
+    playlistSelected: [Color(0xFFD6E7FF), Color(0xFFB4D2FF)],
+    playlistSelectedBorder: [Color(0xFF7FB2F5), Color(0xFF5C8FD6)],
+    scrollThumb: Color(0xFF9AA4AE),
+    scrollTrack: Color(0xFFD5DBE1),
+    scrollBorder: Color(0xFF9AA4AE),
+    selectionOverlay: Color(0x332D7FF9),
+    selectionText: Color(0xFF1A2026),
+    hintColor: Color(0xFF6B7681),
+    appBg: [Color(0xFFD7DDE4), Color(0xFFBCC5CE), Color(0xFFA9B3BE)],
+    displayColor: Color(0xFFD6ECFF),
+    displayDim: Color(0xFF1B3A63),
+  );
 }
 
-/// Active theme tokens. The original NeoAmp-inspired palette is the default;
-/// the Bento palette is available as an option.
+/// Visual treatment applied on top of a [SkinPalette].
+enum SkinStyleKind { classic, glossy, modern }
+
+/// One complete theme: a palette plus the surface style that renders it.
+class SkinTheme {
+  final AppTheme id;
+  final String label;
+  final SkinPalette palette;
+  final SkinStyle style;
+
+  const SkinTheme(this.id, this.label, this.palette, this.style);
+
+  static const original = SkinTheme(
+    AppTheme.original,
+    'Original',
+    SkinPalette.original,
+    SkinStyle.classic,
+  );
+  static const bento = SkinTheme(
+    AppTheme.bento,
+    'Bento',
+    SkinPalette.bento,
+    SkinStyle.glossy,
+  );
+  static const modern = SkinTheme(
+    AppTheme.modern,
+    'Modern',
+    SkinPalette.modern,
+    SkinStyle.modern,
+  );
+
+  static const List<SkinTheme> all = [original, bento, modern];
+
+  static SkinTheme of(AppTheme id) => switch (id) {
+    AppTheme.original => original,
+    AppTheme.bento => bento,
+    AppTheme.modern => modern,
+  };
+}
+
+/// Hard-edged bevel surface used by the classic Winamp-style theme.
+enum BevelSurface { raised, inset, screen, window, titleBar, titleInner }
+
+/// Paints a hard 1px bevel: dark outer border, then a light/dark inner edge.
+/// When [inset] or [pressed] is true the highlight and shadow swap sides.
+void paintHardSurface(
+  Canvas canvas,
+  Rect rect, {
+  Color? color,
+  Gradient? gradient,
+  required Color border,
+  required Color highlight,
+  required Color shadow,
+  bool inset = false,
+  bool pressed = false,
+  bool dropShadow = false,
+  double dropOffset = 1,
+  double radius = 0,
+}) {
+  if (rect.width <= 0 || rect.height <= 0) return;
+  if (dropShadow && !pressed) {
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        rect.shift(Offset(dropOffset, dropOffset)),
+        Radius.circular(radius),
+      ),
+      Paint()..color = const Color(0x66000000),
+    );
+  }
+  final rrect = RRect.fromRectAndRadius(rect, Radius.circular(radius));
+  final fill = Paint()..isAntiAlias = false;
+  if (gradient != null) {
+    fill.shader = gradient.createShader(rect);
+  } else {
+    fill.color = color ?? const Color(0xFF000000);
+  }
+  canvas.drawRRect(rrect, fill);
+
+  canvas.drawRRect(
+    rrect.deflate(0.5),
+    Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1
+      ..color = border
+      ..isAntiAlias = false,
+  );
+
+  final inner = rect.deflate(1.0);
+  if (inner.width < 2 || inner.height < 2) return;
+  final flip = inset || pressed;
+  final topLeft = Paint()
+    ..color = flip ? shadow : highlight
+    ..strokeWidth = 1
+    ..isAntiAlias = false;
+  final bottomRight = Paint()
+    ..color = flip ? highlight : shadow
+    ..strokeWidth = 1
+    ..isAntiAlias = false;
+  final l = inner.left + 0.5;
+  final t = inner.top + 0.5;
+  final r = inner.right - 0.5;
+  final b = inner.bottom - 0.5;
+  canvas.drawLine(Offset(l, t), Offset(r, t), topLeft);
+  canvas.drawLine(Offset(l, t), Offset(l, b), topLeft);
+  canvas.drawLine(Offset(l, b), Offset(r, b), bottomRight);
+  canvas.drawLine(Offset(r, t), Offset(r, b), bottomRight);
+}
+
+/// [Decoration] backed by [paintHardSurface].
+class BevelDecoration extends Decoration {
+  final SkinPalette palette;
+  final BevelSurface surface;
+  final bool pressed;
+  final Color? color;
+  final Gradient? gradient;
+
+  const BevelDecoration({
+    required this.palette,
+    required this.surface,
+    this.pressed = false,
+    this.color,
+    this.gradient,
+  });
+
+  @override
+  EdgeInsetsGeometry get padding => switch (surface) {
+    BevelSurface.screen => const EdgeInsets.all(1.5),
+    BevelSurface.window => const EdgeInsets.all(2),
+    _ => const EdgeInsets.all(1),
+  };
+
+  @override
+  BoxPainter createBoxPainter([VoidCallback? onChanged]) =>
+      _BevelBoxPainter(this);
+
+  @override
+  Path getClipPath(Rect rect, TextDirection textDirection) =>
+      Path()..addRect(rect);
+
+  @override
+  bool operator ==(Object other) =>
+      other is BevelDecoration &&
+      other.palette == palette &&
+      other.surface == surface &&
+      other.pressed == pressed &&
+      other.color == color &&
+      other.gradient == gradient;
+
+  @override
+  int get hashCode => Object.hash(palette, surface, pressed, color, gradient);
+}
+
+class _BevelBoxPainter extends BoxPainter {
+  final BevelDecoration d;
+
+  _BevelBoxPainter(this.d);
+
+  @override
+  void paint(Canvas canvas, Offset offset, ImageConfiguration configuration) {
+    final size = configuration.size;
+    if (size == null || size.isEmpty) return;
+    final rect = offset & size;
+    final p = d.palette;
+    switch (d.surface) {
+      case BevelSurface.raised:
+        paintHardSurface(
+          canvas,
+          rect,
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: d.pressed ? p.buttonPressedGradient : p.buttonGradient,
+            stops: d.pressed
+                ? const [0.0, 0.5, 1.0]
+                : const [0.0, 0.18, 0.72, 1.0],
+          ),
+          border: d.pressed ? p.buttonPressedBorder : p.buttonBorder,
+          highlight: p.panelHi,
+          shadow: p.bevelDark,
+          pressed: d.pressed,
+          dropShadow: true,
+        );
+        break;
+      case BevelSurface.inset:
+        paintHardSurface(
+          canvas,
+          rect,
+          color: d.color ?? p.insetFill,
+          gradient: d.gradient,
+          border: p.insetBorder,
+          highlight: p.sliderHighlight.withValues(alpha: 0.8),
+          shadow: p.bevelDark,
+          inset: true,
+        );
+        break;
+      case BevelSurface.screen:
+        paintHardSurface(
+          canvas,
+          rect,
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: p.screenGradient,
+            stops: const [0.0, 0.55, 1.0],
+          ),
+          border: p.screenBorder,
+          highlight: p.panelLo,
+          shadow: p.windowEdge,
+          inset: true,
+        );
+        break;
+      case BevelSurface.window:
+        paintHardSurface(
+          canvas,
+          rect,
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: p.windowGradient,
+            stops: const [0.0, 0.28, 0.8, 1.0],
+          ),
+          border: p.windowEdge,
+          highlight: p.panelHi.withValues(alpha: 0.35),
+          shadow: p.bevelDark,
+          dropShadow: true,
+          dropOffset: 2,
+        );
+        break;
+      case BevelSurface.titleBar:
+        paintHardSurface(
+          canvas,
+          rect,
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: p.titleGradient,
+            stops: const [0.0, 0.5, 1.0],
+          ),
+          border: p.titleBarBorder,
+          highlight: p.panelHi.withValues(alpha: 0.4),
+          shadow: p.bevelDark,
+        );
+        break;
+      case BevelSurface.titleInner:
+        paintHardSurface(
+          canvas,
+          rect,
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: p.titleGradient,
+            stops: const [0.0, 0.5, 1.0],
+          ),
+          border: p.titleInnerBorder,
+          highlight: p.panelHi.withValues(alpha: 0.35),
+          shadow: p.bevelDark,
+          inset: true,
+        );
+        break;
+    }
+  }
+}
+
+/// Surface treatment for a theme. Palettes supply colours; styles decide how
+/// buttons, panels and controls use them.
+class SkinStyle {
+  final SkinStyleKind kind;
+
+  const SkinStyle(this.kind);
+
+  static const classic = SkinStyle(SkinStyleKind.classic);
+  static const glossy = SkinStyle(SkinStyleKind.glossy);
+  static const modern = SkinStyle(SkinStyleKind.modern);
+
+  bool get isClassic => kind == SkinStyleKind.classic;
+  bool get isGlossy => kind == SkinStyleKind.glossy;
+  bool get isModern => kind == SkinStyleKind.modern;
+
+  double get buttonRadius => switch (kind) {
+    SkinStyleKind.classic => 0,
+    SkinStyleKind.glossy => 4,
+    SkinStyleKind.modern => 7,
+  };
+  double get insetRadius => switch (kind) {
+    SkinStyleKind.classic => 0,
+    SkinStyleKind.glossy => 3,
+    SkinStyleKind.modern => 8,
+  };
+  double get screenRadius => switch (kind) {
+    SkinStyleKind.classic => 0,
+    SkinStyleKind.glossy => 6,
+    SkinStyleKind.modern => 12,
+  };
+  double get screenContentRadius => switch (kind) {
+    SkinStyleKind.classic => 0,
+    SkinStyleKind.glossy => 3,
+    SkinStyleKind.modern => 8,
+  };
+  double get insetContentRadius => switch (kind) {
+    SkinStyleKind.classic => 0,
+    SkinStyleKind.glossy => 2,
+    SkinStyleKind.modern => 6,
+  };
+  double get windowRadius => switch (kind) {
+    SkinStyleKind.classic => 0,
+    SkinStyleKind.glossy => 8,
+    SkinStyleKind.modern => 12,
+  };
+  double get titleBarRadius => switch (kind) {
+    SkinStyleKind.classic => 0,
+    SkinStyleKind.glossy => 4,
+    SkinStyleKind.modern => 10,
+  };
+  double get titleInnerRadius => switch (kind) {
+    SkinStyleKind.classic => 0,
+    SkinStyleKind.glossy => 3,
+    SkinStyleKind.modern => 7,
+  };
+  double get menuRadius => switch (kind) {
+    SkinStyleKind.classic => 0,
+    SkinStyleKind.glossy => 3,
+    SkinStyleKind.modern => 8,
+  };
+  double get grooveRadius => switch (kind) {
+    SkinStyleKind.classic => 0,
+    SkinStyleKind.glossy => 2,
+    SkinStyleKind.modern => 4,
+  };
+  double get knobRadius => switch (kind) {
+    SkinStyleKind.classic => 0,
+    SkinStyleKind.glossy => 3,
+    SkinStyleKind.modern => 5,
+  };
+
+  Decoration raised(SkinPalette p, {bool pressed = false}) {
+    if (isClassic) {
+      return BevelDecoration(
+        palette: p,
+        surface: BevelSurface.raised,
+        pressed: pressed,
+      );
+    }
+    if (isModern) {
+      return BoxDecoration(
+        borderRadius: BorderRadius.circular(buttonRadius),
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: pressed ? p.buttonPressedGradient : p.buttonGradient,
+          stops: pressed ? const [0.0, 0.5, 1.0] : const [0.0, 0.12, 0.65, 1.0],
+        ),
+        border: Border.all(
+          color: pressed ? p.buttonPressedBorder : p.buttonBorder,
+          width: 1,
+        ),
+        boxShadow: pressed
+            ? null
+            : const [
+                BoxShadow(
+                  color: Color(0x33000000),
+                  blurRadius: 4,
+                  offset: Offset(0, 2),
+                ),
+              ],
+      );
+    }
+    return BoxDecoration(
+      borderRadius: BorderRadius.circular(buttonRadius),
+      gradient: LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: pressed ? p.buttonPressedGradient : p.buttonGradient,
+        stops: pressed ? const [0.0, 0.5, 1.0] : const [0.0, 0.18, 0.72, 1.0],
+      ),
+      border: Border.all(
+        color: pressed ? p.buttonPressedBorder : p.buttonBorder,
+        width: 1,
+      ),
+      boxShadow: pressed
+          ? null
+          : const [
+              BoxShadow(
+                color: Color(0x55000000),
+                blurRadius: 2,
+                offset: Offset(0, 1),
+              ),
+            ],
+    );
+  }
+
+  Decoration inset(SkinPalette p, {Color? color, Gradient? gradient}) {
+    if (isClassic) {
+      return BevelDecoration(
+        palette: p,
+        surface: BevelSurface.inset,
+        color: color,
+        gradient: gradient,
+      );
+    }
+    if (isModern) {
+      return BoxDecoration(
+        borderRadius: BorderRadius.circular(insetRadius),
+        color: gradient == null ? (color ?? p.insetFill) : null,
+        gradient: gradient,
+        border: Border.all(color: p.insetBorder, width: 1),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x22000000),
+            blurRadius: 2,
+            offset: Offset(0, 1),
+          ),
+        ],
+      );
+    }
+    return BoxDecoration(
+      borderRadius: BorderRadius.circular(insetRadius),
+      color: gradient == null ? (color ?? p.insetFill) : null,
+      gradient: gradient,
+      border: Border.all(color: p.insetBorder, width: 1),
+    );
+  }
+
+  Decoration screen(SkinPalette p) {
+    if (isClassic) {
+      return BevelDecoration(palette: p, surface: BevelSurface.screen);
+    }
+    if (isModern) {
+      return BoxDecoration(
+        borderRadius: BorderRadius.circular(screenRadius),
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: p.screenGradient,
+          stops: const [0.0, 0.55, 1.0],
+        ),
+        border: Border.all(color: p.screenBorder, width: 1.5),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x44000000),
+            blurRadius: 6,
+            offset: Offset(0, 2),
+          ),
+        ],
+      );
+    }
+    return BoxDecoration(
+      borderRadius: BorderRadius.circular(screenRadius),
+      gradient: LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: p.screenGradient,
+        stops: const [0.0, 0.55, 1.0],
+      ),
+      border: Border.all(color: p.screenBorder, width: 1.5),
+      boxShadow: const [
+        BoxShadow(
+          color: Color(0x66000000),
+          blurRadius: 3,
+          offset: Offset(0, 1),
+        ),
+      ],
+    );
+  }
+
+  Decoration window(SkinPalette p) {
+    if (isClassic) {
+      return BevelDecoration(palette: p, surface: BevelSurface.window);
+    }
+    return BoxDecoration(
+      borderRadius: BorderRadius.circular(windowRadius),
+      gradient: LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: p.windowGradient,
+        stops: const [0.0, 0.28, 0.8, 1.0],
+      ),
+      border: Border.all(color: p.windowEdge, width: isModern ? 1.5 : 2),
+      boxShadow: [
+        BoxShadow(
+          color: const Color(0x99000000),
+          blurRadius: isModern ? 18 : 14,
+          offset: Offset(0, isModern ? 8 : 6),
+        ),
+      ],
+    );
+  }
+
+  Decoration titleBar(SkinPalette p) {
+    if (isClassic) {
+      return BevelDecoration(palette: p, surface: BevelSurface.titleBar);
+    }
+    return BoxDecoration(
+      borderRadius: BorderRadius.circular(titleBarRadius),
+      gradient: LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: p.titleGradient,
+        stops: const [0.0, 0.5, 1.0],
+      ),
+      border: Border.all(color: p.titleBarBorder, width: 1),
+      boxShadow: isModern
+          ? const [
+              BoxShadow(
+                color: Color(0x22000000),
+                blurRadius: 2,
+                offset: Offset(0, 1),
+              ),
+            ]
+          : null,
+    );
+  }
+
+  Decoration titleInner(SkinPalette p) {
+    if (isClassic) {
+      return BevelDecoration(palette: p, surface: BevelSurface.titleInner);
+    }
+    return BoxDecoration(
+      borderRadius: BorderRadius.circular(titleInnerRadius),
+      gradient: LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: p.titleGradient,
+        stops: const [0.0, 0.5, 1.0],
+      ),
+      border: Border.all(color: p.titleInnerBorder, width: 1),
+    );
+  }
+}
+
+/// Active theme tokens and surface style.
 class Skin {
   Skin._();
 
-  static AppTheme theme = AppTheme.original;
-  static SkinPalette _p = SkinPalette.original;
+  static SkinTheme _theme = SkinTheme.original;
 
-  static SkinPalette get palette => _p;
+  static SkinTheme get theme => _theme;
+  static SkinPalette get palette => _theme.palette;
+  static SkinStyle get style => _theme.style;
+  static AppTheme get id => _theme.id;
 
   static void applyTheme(AppTheme t) {
-    theme = t;
-    _p = t == AppTheme.original ? SkinPalette.original : SkinPalette.bento;
+    _theme = SkinTheme.of(t);
   }
+
+  static SkinPalette get _p => _theme.palette;
 
   // Frame / bevel
   static Color get windowEdge => _p.windowEdge;
@@ -428,6 +1074,7 @@ class Skin {
   static Color get scrollTrack => _p.scrollTrack;
   static Color get scrollBorder => _p.scrollBorder;
   static Color get selectionOverlay => _p.selectionOverlay;
+  static Color get selectionText => _p.selectionText;
   static Color get hintColor => _p.hintColor;
   static Color get displayColor => _p.displayColor;
   static Color get displayDim => _p.displayDim;
@@ -465,55 +1112,38 @@ class Skin {
   static List<Color> get playlistSelected => _p.playlistSelected;
   static List<Color> get playlistSelectedBorder => _p.playlistSelectedBorder;
   static List<Color> get appBg => _p.appBg;
-}
 
-/// Raised button surface (rounded glossy bevel).
-BoxDecoration raisedDecoration({bool pressed = false}) {
-  return BoxDecoration(
-    borderRadius: BorderRadius.circular(4),
-    gradient: LinearGradient(
-      begin: Alignment.topCenter,
-      end: Alignment.bottomCenter,
-      colors: pressed ? Skin.buttonPressedGradient : Skin.buttonGradient,
-      stops: pressed ? const [0.0, 0.5, 1.0] : const [0.0, 0.18, 0.72, 1.0],
-    ),
-    border: Border.all(
-      color: pressed ? Skin.buttonPressedBorder : Skin.buttonBorder,
-      width: 1,
-    ),
-    boxShadow: pressed
-        ? null
-        : const [
-            BoxShadow(
-              color: Color(0x55000000),
-              blurRadius: 2,
-              offset: Offset(0, 1),
-            ),
-          ],
+  // Shape / surface helpers
+  static double get buttonRadius => style.buttonRadius;
+  static double get insetRadius => style.insetRadius;
+  static double get screenRadius => style.screenRadius;
+  static double get screenContentRadius => style.screenContentRadius;
+  static double get insetContentRadius => style.insetContentRadius;
+  static double get windowRadius => style.windowRadius;
+  static double get menuRadius => style.menuRadius;
+  static double get grooveRadius => style.grooveRadius;
+  static double get knobRadius => style.knobRadius;
+
+  static Decoration get windowDecoration => style.window(palette);
+  static Decoration get titleBarDecoration => style.titleBar(palette);
+  static Decoration get titleInnerDecoration => style.titleInner(palette);
+
+  static RoundedRectangleBorder get menuShape => RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(menuRadius),
+    side: BorderSide(color: menuBorder),
   );
 }
 
-/// Sunken groove / inset field surface.
-BoxDecoration insetDecoration({Color? color, Gradient? gradient}) {
-  return BoxDecoration(
-    borderRadius: BorderRadius.circular(3),
-    color: gradient == null ? (color ?? Skin.insetFill) : null,
-    gradient: gradient,
-    border: Border.all(color: Skin.insetBorder, width: 1),
-  );
-}
+/// Raised button surface for the active theme.
+Decoration raisedDecoration({bool pressed = false}) =>
+    Skin.style.raised(Skin.palette, pressed: pressed);
 
-/// Black screen surface with a crisp inner border.
-BoxDecoration screenDecoration({double radius = 6}) {
-  return BoxDecoration(
-    borderRadius: BorderRadius.circular(radius),
-    gradient: Skin.screenGradient,
-    border: Border.all(color: Skin.screenBorder, width: 1.5),
-    boxShadow: const [
-      BoxShadow(color: Color(0x66000000), blurRadius: 3, offset: Offset(0, 1)),
-    ],
-  );
-}
+/// Sunken groove / inset field surface for the active theme.
+Decoration insetDecoration({Color? color, Gradient? gradient}) =>
+    Skin.style.inset(Skin.palette, color: color, gradient: gradient);
+
+/// Display screen surface for the active theme.
+Decoration screenDecoration() => Skin.style.screen(Skin.palette);
 
 /// Common text styles for the active skin.
 class SkinText {
