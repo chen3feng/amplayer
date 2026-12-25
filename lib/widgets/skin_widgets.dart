@@ -185,6 +185,40 @@ class TitleBar extends StatelessWidget {
 }
 
 Widget _goldRule({required bool toRight}) {
+  if (Skin.style.isClassic) {
+    final p = Skin.palette;
+    return Container(
+      height: 7,
+      padding: const EdgeInsets.all(1),
+      decoration: BoxDecoration(
+        color: Color.lerp(p.windowEdge, p.bevelDark, 0.6),
+        borderRadius: BorderRadius.circular(1.5),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(1.2),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(child: ColoredBox(color: p.titleRule)),
+            Expanded(
+              child: ColoredBox(color: Colors.white.withValues(alpha: 0.95)),
+            ),
+            Expanded(
+              child: ColoredBox(
+                color: Color.lerp(p.goldDark, p.windowEdge, 0.35)!,
+              ),
+            ),
+            Expanded(
+              child: ColoredBox(
+                color: Color.lerp(p.titleRule, p.goldBright, 0.45)!,
+              ),
+            ),
+            Expanded(child: ColoredBox(color: p.titleRule)),
+          ],
+        ),
+      ),
+    );
+  }
   return Container(
     height: 3,
     decoration: BoxDecoration(
@@ -445,7 +479,12 @@ class _SeekBarPainter extends CustomPainter {
     final modern = style.isModern;
 
     // Groove
-    final grooveRect = Rect.fromLTWH(0, cy - 4, w, 8);
+    final grooveRect = Rect.fromLTWH(
+      0,
+      cy - (classic ? 5 : 4),
+      w,
+      classic ? 10 : 8,
+    );
     if (classic) {
       paintHardSurface(
         canvas,
@@ -456,8 +495,8 @@ class _SeekBarPainter extends CustomPainter {
           colors: palette.seekGroove,
         ),
         border: palette.sliderGrooveBorder,
-        highlight: palette.sliderHighlight.withValues(alpha: 0.8),
-        shadow: palette.bevelDark,
+        highlight: palette.sliderHighlight,
+        shadow: palette.windowEdge,
         inset: true,
       );
     } else {
@@ -492,11 +531,12 @@ class _SeekBarPainter extends CustomPainter {
 
     // Played portion from the start to the thumb centre.
     const knobW = 30.0;
-    const knobH = 22.0;
+    final knobH = classic ? 14.0 : 22.0;
     final kx = value * (w - knobW);
     final fillW = (kx + knobW / 2).clamp(0.0, w);
     if (fillW > 2) {
-      final fillRect = Rect.fromLTWH(1.5, cy - 2.5, fillW - 1.5, 5);
+      final fillH = classic ? 4.0 : 5.0;
+      final fillRect = Rect.fromLTWH(1.5, cy - fillH / 2, fillW - 1.5, fillH);
       final fillRRect = RRect.fromRectAndRadius(
         fillRect,
         Radius.circular(classic ? 0 : (modern ? 3 : 2)),
@@ -508,7 +548,7 @@ class _SeekBarPainter extends CustomPainter {
             begin: Alignment.centerLeft,
             end: Alignment.centerRight,
             colors: enabled ? palette.seekFill : palette.seekFillDisabled,
-          ).createShader(Rect.fromLTWH(0, cy - 2.5, w, 5)),
+          ).createShader(Rect.fromLTWH(0, cy - fillH / 2, w, fillH)),
       );
     }
 
@@ -525,6 +565,8 @@ class _SeekBarPainter extends CustomPainter {
           stops: const [0.0, 0.5, 1.0],
         ),
         border: palette.knobBorder,
+        borderTopLeft: palette.goldBright,
+        borderBottomRight: palette.knobBorder,
         highlight: palette.knobGripHighlight,
         shadow: palette.knobGrip,
         dropShadow: true,
@@ -559,19 +601,37 @@ class _SeekBarPainter extends CustomPainter {
       );
     }
 
-    // Thumb grip line
-    final gripPaint = Paint()
-      ..color = palette.knobGrip
-      ..strokeWidth = 2.4
-      ..strokeCap = StrokeCap.round;
-    canvas.drawLine(Offset(kx + 6, cy), Offset(kx + knobW - 6, cy), gripPaint);
-    canvas.drawLine(
-      Offset(kx + 7, cy + 2.6),
-      Offset(kx + knobW - 7, cy + 2.6),
-      Paint()
-        ..color = palette.knobGripHighlight.withValues(alpha: 0.8)
-        ..strokeWidth = 1,
-    );
+    // Thumb grip lines
+    if (classic) {
+      final dark = Paint()
+        ..color = palette.knobGrip
+        ..strokeWidth = 1.5;
+      final light = Paint()
+        ..color = palette.knobGripHighlight
+        ..strokeWidth = 1;
+      final x1 = kx + 5;
+      final x2 = kx + knobW - 5;
+      canvas.drawLine(Offset(x1, cy), Offset(x2, cy), dark);
+      canvas.drawLine(Offset(x1, cy - 2.5), Offset(x2, cy - 2.5), light);
+      canvas.drawLine(Offset(x1, cy + 2.5), Offset(x2, cy + 2.5), light);
+    } else {
+      final gripPaint = Paint()
+        ..color = palette.knobGrip
+        ..strokeWidth = 2.4
+        ..strokeCap = StrokeCap.round;
+      canvas.drawLine(
+        Offset(kx + 6, cy),
+        Offset(kx + knobW - 6, cy),
+        gripPaint,
+      );
+      canvas.drawLine(
+        Offset(kx + 7, cy + 2.6),
+        Offset(kx + knobW - 7, cy + 2.6),
+        Paint()
+          ..color = palette.knobGripHighlight.withValues(alpha: 0.8)
+          ..strokeWidth = 1,
+      );
+    }
   }
 
   @override
@@ -608,7 +668,7 @@ class _VerticalSliderState extends State<VerticalSlider> {
 
   void _update(double dy) {
     if (_height <= 0) return;
-    const knobH = 18.0;
+    final knobH = Skin.style.isClassic ? 14.0 : 18.0;
     final t = (1 - ((dy - knobH / 2) / (_height - knobH))).clamp(0.0, 1.0);
     widget.onChanged(widget.min + t * (widget.max - widget.min));
   }
@@ -678,7 +738,12 @@ class _VSliderPainter extends CustomPainter {
     final modern = style.isModern;
 
     // Recessed groove
-    final grooveRect = Rect.fromLTWH(cx - 4, 4, 8, h - 8);
+    final grooveRect = Rect.fromLTWH(
+      cx - (classic ? 3 : 4),
+      4,
+      classic ? 6 : 8,
+      h - 8,
+    );
     if (classic) {
       paintHardSurface(
         canvas,
@@ -689,9 +754,9 @@ class _VSliderPainter extends CustomPainter {
           colors: palette.sliderGroove,
           stops: const [0.0, 0.45, 0.75, 1.0],
         ),
-        border: palette.sliderGrooveBorder,
-        highlight: palette.sliderHighlight.withValues(alpha: 0.8),
-        shadow: palette.bevelDark,
+        border: palette.scrollThumb,
+        highlight: palette.sliderHighlight,
+        shadow: palette.windowEdge,
         inset: true,
       );
     } else {
@@ -727,8 +792,8 @@ class _VSliderPainter extends CustomPainter {
     }
 
     // Thumb
-    const knobW = 32.0;
-    const knobH = 18.0;
+    final knobW = classic ? 18.0 : 32.0;
+    final knobH = classic ? 14.0 : 18.0;
     final ky = (1 - t) * (h - knobH);
     final knobRect = Rect.fromLTWH(cx - knobW / 2, ky, knobW, knobH);
     if (classic) {
@@ -742,6 +807,8 @@ class _VSliderPainter extends CustomPainter {
           stops: const [0.0, 0.5, 1.0],
         ),
         border: palette.knobBorder,
+        borderTopLeft: palette.goldBright,
+        borderBottomRight: palette.knobBorder,
         highlight: palette.knobGripHighlight,
         shadow: palette.knobGrip,
         dropShadow: true,
@@ -776,23 +843,37 @@ class _VSliderPainter extends CustomPainter {
       );
     }
 
-    // Center groove line on the thumb
+    // Grip lines on the thumb
     final midY = ky + knobH / 2;
-    canvas.drawLine(
-      Offset(cx - knobW / 2 + 5, midY),
-      Offset(cx + knobW / 2 - 5, midY),
-      Paint()
+    if (classic) {
+      final dark = Paint()
         ..color = palette.knobGrip
-        ..strokeWidth = 2.4
-        ..strokeCap = StrokeCap.round,
-    );
-    canvas.drawLine(
-      Offset(cx - knobW / 2 + 6, midY + 2.6),
-      Offset(cx + knobW / 2 - 6, midY + 2.6),
-      Paint()
-        ..color = palette.knobGripHighlight.withValues(alpha: 0.8)
-        ..strokeWidth = 1,
-    );
+        ..strokeWidth = 1.5;
+      final light = Paint()
+        ..color = palette.knobGripHighlight
+        ..strokeWidth = 1;
+      final x1 = cx - knobW / 2 + 4;
+      final x2 = cx + knobW / 2 - 4;
+      canvas.drawLine(Offset(x1, midY - 2), Offset(x2, midY - 2), dark);
+      canvas.drawLine(Offset(x1, midY + 2), Offset(x2, midY + 2), dark);
+      canvas.drawLine(Offset(x1, midY), Offset(x2, midY), light);
+    } else {
+      canvas.drawLine(
+        Offset(cx - knobW / 2 + 5, midY),
+        Offset(cx + knobW / 2 - 5, midY),
+        Paint()
+          ..color = palette.knobGrip
+          ..strokeWidth = 2.4
+          ..strokeCap = StrokeCap.round,
+      );
+      canvas.drawLine(
+        Offset(cx - knobW / 2 + 6, midY + 2.6),
+        Offset(cx + knobW / 2 - 6, midY + 2.6),
+        Paint()
+          ..color = palette.knobGripHighlight.withValues(alpha: 0.8)
+          ..strokeWidth = 1,
+      );
+    }
   }
 
   @override
@@ -890,8 +971,8 @@ class _VolumeSliderPainter extends CustomPainter {
         groove,
         color: palette.volumeGroove,
         border: palette.volumeGrooveBorder,
-        highlight: palette.sliderHighlight.withValues(alpha: 0.8),
-        shadow: palette.bevelDark,
+        highlight: palette.sliderHighlight,
+        shadow: palette.windowEdge,
         inset: true,
       );
     } else {
@@ -941,10 +1022,26 @@ class _VolumeSliderPainter extends CustomPainter {
           stops: const [0.0, 0.5, 1.0],
         ),
         border: palette.knobBorder,
+        borderTopLeft: palette.goldBright,
+        borderBottomRight: palette.knobBorder,
         highlight: palette.knobGripHighlight,
         shadow: palette.knobGrip,
         dropShadow: true,
       );
+      final dark = Paint()
+        ..color = palette.knobGrip
+        ..strokeWidth = 1.2;
+      final light = Paint()
+        ..color = palette.knobGripHighlight
+        ..strokeWidth = 1;
+      for (final dx in const [3.5, 6.0, 8.5]) {
+        canvas.drawLine(Offset(kx + dx, cy - 4), Offset(kx + dx, cy + 4), dark);
+        canvas.drawLine(
+          Offset(kx + dx + 1, cy - 4),
+          Offset(kx + dx + 1, cy + 4),
+          light,
+        );
+      }
     } else {
       final kr = RRect.fromRectAndRadius(
         knobRect,
@@ -1066,8 +1163,8 @@ class _BalanceSliderPainter extends CustomPainter {
         groove,
         color: palette.volumeGroove,
         border: palette.volumeGrooveBorder,
-        highlight: palette.sliderHighlight.withValues(alpha: 0.8),
-        shadow: palette.bevelDark,
+        highlight: palette.sliderHighlight,
+        shadow: palette.windowEdge,
         inset: true,
       );
     } else {
@@ -1126,10 +1223,26 @@ class _BalanceSliderPainter extends CustomPainter {
           stops: const [0.0, 0.5, 1.0],
         ),
         border: palette.knobBorder,
+        borderTopLeft: palette.goldBright,
+        borderBottomRight: palette.knobBorder,
         highlight: palette.knobGripHighlight,
         shadow: palette.knobGrip,
         dropShadow: true,
       );
+      final dark = Paint()
+        ..color = palette.knobGrip
+        ..strokeWidth = 1.2;
+      final light = Paint()
+        ..color = palette.knobGripHighlight
+        ..strokeWidth = 1;
+      for (final dx in const [3.5, 6.0, 8.5]) {
+        canvas.drawLine(Offset(kx + dx, cy - 4), Offset(kx + dx, cy + 4), dark);
+        canvas.drawLine(
+          Offset(kx + dx + 1, cy - 4),
+          Offset(kx + dx + 1, cy + 4),
+          light,
+        );
+      }
     } else {
       final kr = RRect.fromRectAndRadius(
         knobRect,
