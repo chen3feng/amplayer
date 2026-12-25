@@ -135,7 +135,7 @@ class SkinPalette {
     textDark: Color(0xFF101218),
     textLight: Color(0xFFF2F6F8),
     textDim: Color(0xFFB8C2CC),
-    onButton: Color(0xFFF4F8FA),
+    onButton: Color(0xFF182033),
     screenTop: Color(0xFF070A0C),
     screenMid: Color(0xFF020304),
     screenBottom: Color(0xFF000000),
@@ -1160,7 +1160,21 @@ class SkinText {
     fontWeight: FontWeight.w800,
     letterSpacing: 0.3,
     color: Skin.onButton,
+    shadows: buttonShadows,
   );
+
+  /// Light lower-right highlight that gives classic button glyphs their
+  /// embossed look.
+  static List<Shadow>? get buttonShadows {
+    if (!Skin.style.isClassic) return null;
+    return [
+      Shadow(
+        color: Skin.panelHi.withValues(alpha: 0.95),
+        offset: const Offset(0.8, 0.8),
+        blurRadius: 0,
+      ),
+    ];
+  }
 
   static TextStyle title([double size = 15]) => base.copyWith(
     fontSize: size,
