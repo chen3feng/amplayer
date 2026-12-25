@@ -41,6 +41,18 @@ void main() {
     expect(t.displayTitle, 'untitled track');
   });
 
+  test('Only formats SoLoud cannot decode need platform conversion', () {
+    expect(PlayerController.needsPlatformDecode('/music/song.mp3'), isFalse);
+    expect(PlayerController.needsPlatformDecode('/music/song.WAV'), isFalse);
+    expect(PlayerController.needsPlatformDecode('/music/song.flac'), isFalse);
+    expect(PlayerController.needsPlatformDecode('/music/song.ogg'), isFalse);
+    expect(PlayerController.needsPlatformDecode('/music/song.opus'), isFalse);
+    expect(PlayerController.needsPlatformDecode('/music/song.m4a'), isTrue);
+    expect(PlayerController.needsPlatformDecode('/music/song.AAC'), isTrue);
+    expect(PlayerController.needsPlatformDecode('/music/song.alac'), isTrue);
+    expect(PlayerController.needsPlatformDecode('/music/song.wma'), isTrue);
+  });
+
   test('Track JSON round-trips', () {
     final t = Track.demo();
     final copy = Track.fromJson(t.toJson());
@@ -818,5 +830,88 @@ void main() {
     await tester.pump();
     expect(c.selected, isEmpty);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+  });
+
+  testWidgets('Playlist scroll offset survives focus changes', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final c = PlayerController(prefs, bindAudio: false);
+    for (var i = 0; i < 100; i++) {
+      c.playlist.add(
+        Track(
+          id: 't$i',
+          title: 'Track $i',
+          artist: 'Artist',
+          path: '/music/track$i.mp3',
+          duration: const Duration(seconds: 30),
+        ),
+      );
+    }
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 500,
+            height: 400,
+            child: AnimatedBuilder(
+              animation: c,
+              builder: (_, _) => PlaylistWindow(c: c),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('1. amplayer - Retro Synth Demo'), findsOneWidget);
+
+    ScrollableState scrollable() => tester.state<ScrollableState>(
+      find
+          .descendant(
+            of: find.byType(ReorderableListView),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+
+    await tester.drag(find.byType(ReorderableListView), const Offset(0, -400));
+    await tester.pumpAndSettle();
+    final offset = scrollable().position.pixels;
+    expect(offset, greaterThan(200));
+    expect(find.text('1. amplayer - Retro Synth Demo'), findsNothing);
+
+    // Pointer down focuses the list; moving focus away must keep the offset.
+    await tester.tapAt(tester.getCenter(find.byType(ReorderableListView)));
+    await tester.pump();
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(scrollable().position.pixels, offset);
+    expect(find.text('1. amplayer - Retro Synth Demo'), findsNothing);
+  });
+
+  test('probeTrackMetadata computes MP3 duration from MPEG frames', () async {
+    final dir = await Directory.systemTemp.createTemp('amplayer_mp3_');
+    addTearDown(() => dir.delete(recursive: true));
+    // 100 CBR MPEG-1 Layer III frames: 128 kbps, 44.1 kHz, stereo, no padding.
+    const frameLen = 417;
+    const frames = 100;
+    final bytes = Uint8List(frames * frameLen);
+    for (var f = 0; f < frames; f++) {
+      final o = f * frameLen;
+      bytes[o] = 0xFF;
+      bytes[o + 1] = 0xFB;
+      bytes[o + 2] = 0x90;
+      bytes[o + 3] = 0x00;
+    }
+    final file = File('${dir.path}/tone.mp3');
+    await file.writeAsBytes(bytes);
+
+    final meta = await probeTrackMetadata(file.path);
+    expect(meta, isNotNull);
+    expect(meta!.sampleRate, 44100);
+    expect(meta.channels, 2);
+    expect(meta.bitrate, 128);
+    final expectedMs = frames * 1152 / 44100 * 1000;
+    expect(meta.duration!.inMilliseconds, closeTo(expectedMs, 5));
   });
 }
