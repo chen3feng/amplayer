@@ -302,7 +302,7 @@ Future<void> showAbout(BuildContext context) {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const SkinIcon(SkinIconType.bolt, size: 56),
+                const SkinIcon(SkinIconType.logo, size: 56),
                 const SizedBox(height: 8),
                 Text(
                   'AMPLAYER',
@@ -372,13 +372,13 @@ const Set<String> _audioExtensions = {
 };
 
 /// Opens a native folder picker and appends every audio file found inside
-/// (recursively) to the playlist.
+/// (recursively) to the playlist, skipping files already present.
 Future<void> openFolderToPlaylist(
   BuildContext context,
   PlayerController c,
 ) async {
   try {
-    final uri = await FilePicker.pickDirectory(dialogTitle: 'Open folder');
+    final uri = await FilePicker.pickDirectory(dialogTitle: 'Add directory');
     if (uri == null || uri.scheme != 'file') return;
     final dir = uri.toFilePath();
     final files =

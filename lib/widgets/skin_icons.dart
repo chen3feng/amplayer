@@ -17,7 +17,7 @@ enum SkinIconType {
   close,
   maximize,
   arrowDown,
-  bolt,
+  logo,
   grip,
   list,
   window,
@@ -407,43 +407,79 @@ class _SkinIconPainter extends CustomPainter {
         }
         break;
 
-      case SkinIconType.bolt:
-        final path = Path()
-          ..moveTo(6.0 * u, 0.4 * u)
-          ..lineTo(1.3 * u, 5.7 * u)
-          ..lineTo(4.5 * u, 5.7 * u)
-          ..lineTo(3.4 * u, 9.6 * u)
-          ..lineTo(8.7 * u, 3.9 * u)
-          ..lineTo(5.5 * u, 3.9 * u)
-          ..close();
-        final shader = LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [const Color(0xFFFFE066), Skin.orange, Skin.orangeDeep],
-        ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
-        canvas.drawShadow(path, const Color(0xAA000000), 1.2 * u, false);
+      case SkinIconType.logo:
+        Path poly(List<List<double>> pts) => Path()
+          ..addPolygon(
+            [for (final q in pts) Offset(q[0] * u, q[1] * u)],
+            true,
+          );
+        final left = poly([
+          [0.9, 9.2],
+          [3.9, 0.8],
+          [5.3, 0.8],
+          [2.3, 9.2],
+        ]);
+        final right = poly([
+          [4.5, 0.8],
+          [5.9, 0.8],
+          [9.1, 9.2],
+          [7.7, 9.2],
+        ]);
+        final bar = poly([
+          [3.0, 5.5],
+          [6.7, 5.5],
+          [7.3, 6.8],
+          [2.4, 6.8],
+        ]);
+        final all = Path()
+          ..addPath(left, Offset.zero)
+          ..addPath(right, Offset.zero)
+          ..addPath(bar, Offset.zero);
+        canvas.drawShadow(all, const Color(0xAA000000), 1.0 * u, false);
+        final rect = Rect.fromLTWH(0, 0, size.width, size.height);
+        Paint gradient(List<Color> colors) => Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: colors,
+          ).createShader(rect)
+          ..isAntiAlias = true;
         canvas.drawPath(
-          path,
-          Paint()
-            ..shader = shader
-            ..isAntiAlias = true,
+          left,
+          gradient([const Color(0xFFFFC266), Skin.orange]),
         );
         canvas.drawPath(
-          path,
-          Paint()
-            ..color = const Color(0xFF5A2B00)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 0.55 * u
-            ..strokeJoin = StrokeJoin.round
-            ..isAntiAlias = true,
+          right,
+          gradient([Skin.orange, Skin.orangeDeep]),
         );
-        // Specular highlight
+        canvas.drawPath(
+          bar,
+          gradient([const Color(0xFFFFC04D), Skin.orange]),
+        );
+        final outline = Paint()
+          ..color = const Color(0xFF6B2A00)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 0.35 * u
+          ..strokeJoin = StrokeJoin.round
+          ..isAntiAlias = true;
+        for (final path in [left, right, bar]) {
+          canvas.drawPath(path, outline);
+        }
+        // Faceted highlights echoing the angular app-icon style.
         canvas.drawLine(
-          p(4.9, 1.9),
-          p(2.9, 4.5),
+          p(4.3, 1.3),
+          p(1.4, 8.6),
           Paint()
-            ..color = const Color(0x99FFFFFF)
-            ..strokeWidth = 0.55 * u
+            ..color = const Color(0x88FFFFFF)
+            ..strokeWidth = 0.4 * u
+            ..strokeCap = StrokeCap.round,
+        );
+        canvas.drawLine(
+          p(3.4, 5.9),
+          p(6.2, 5.9),
+          Paint()
+            ..color = const Color(0x66FFFFFF)
+            ..strokeWidth = 0.35 * u
             ..strokeCap = StrokeCap.round,
         );
         break;
