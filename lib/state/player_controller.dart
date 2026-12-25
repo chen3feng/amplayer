@@ -160,6 +160,15 @@ class PlayerController extends ChangeNotifier {
   Future<bool>? _initFuture;
   AudioSource? _source;
   SoundHandle? _handle;
+  /// Every voice started by this controller that may still be playing.
+  /// Normally at most one, but tracking them all lets a track switch stop a
+  /// voice even if its handle was lost to a concurrent load.
+  final Set<SoundHandle> _liveHandles = {};
+  /// Monotonic id of the latest [playIndex] request. Async loads compare
+  /// against it so a slow, superseded load never starts a second voice.
+  int _playToken = 0;
+  /// Serializes voice teardown so a new track waits for the previous stop.
+  Future<void> _stopChain = Future<void>.value();
   Timer? _posTimer;
   StreamSubscription<StreamSoundEvent>? _soundSub;
   AudioData? _audioData;
@@ -352,7 +361,13 @@ class PlayerController extends ChangeNotifier {
     }
   }
 
-  Future<void> _stopVoice() async {
+  Future<void> _stopVoice() {
+    final run = _stopChain.then((_) => _doStopVoice());
+    _stopChain = run.then((_) {}, onError: (_) {});
+    return run;
+  }
+
+  Future<void> _doStopVoice() async {
     _stopPosTimer();
     _soundSub?.cancel();
     _soundSub = null;
@@ -360,15 +375,30 @@ class PlayerController extends ChangeNotifier {
     _handle = null;
     final s = _source;
     _source = null;
-    if (!_engineReady || !_soloud.isInitialized) return;
-    if (h != null && _soloud.getIsValidVoiceHandle(h)) {
+    if (!_engineReady || !_soloud.isInitialized) {
+      _liveHandles.clear();
+      return;
+    }
+    // Stop every voice we started, not just the latest handle, so switching
+    // tracks can never leave an earlier song playing under the new one.
+    final handles = <SoundHandle>{..._liveHandles, ?h};
+    _liveHandles.clear();
+    for (final handle in handles) {
       try {
-        await _soloud.stop(h);
+        if (_soloud.getIsValidVoiceHandle(handle)) {
+          await _soloud.stop(handle);
+        }
       } catch (_) {}
     }
     if (s != null && _soloud.isValidAudioSource(s)) {
       try {
         await _soloud.disposeSource(s);
+      } catch (_) {}
+    }
+    // Keep any handle that is somehow still alive so the next switch retries.
+    for (final handle in handles) {
+      try {
+        if (_soloud.getIsValidVoiceHandle(handle)) _liveHandles.add(handle);
       } catch (_) {}
     }
   }
@@ -420,6 +450,9 @@ class PlayerController extends ChangeNotifier {
 
   Future<void> playIndex(int index) async {
     if (index < 0 || index >= playlist.length) return;
+    // Supersede any earlier load still in flight; only the newest request may
+    // start a voice.
+    final token = ++_playToken;
     currentIndex = index;
     selected
       ..clear()
@@ -438,7 +471,7 @@ class PlayerController extends ChangeNotifier {
       return;
     }
     final ok = await _ensureEngine();
-    if (_disposed) return;
+    if (_disposed || token != _playToken) return;
     if (!ok) {
       playing = false;
       _hasSource = false;
@@ -449,10 +482,11 @@ class PlayerController extends ChangeNotifier {
     }
     try {
       await _stopVoice();
+      if (_disposed || token != _playToken) return;
       final source = track.isAsset
           ? await _soloud.loadAsset(track.path)
           : await _soloud.loadFile(track.path);
-      if (_disposed) {
+      if (_disposed || token != _playToken) {
         try {
           await _soloud.disposeSource(source);
         } catch (_) {}
@@ -460,14 +494,16 @@ class PlayerController extends ChangeNotifier {
       }
       _source = source;
       _soundSub = source.soundEvents.listen((e) {
-        if (e.event == SoundEventType.handleIsNoMoreValid &&
-            e.handle == _handle) {
+        if (e.event != SoundEventType.handleIsNoMoreValid) return;
+        _liveHandles.remove(e.handle);
+        if (e.handle == _handle) {
           _handle = null;
           unawaited(_handleComplete());
         }
       });
       final handle = _soloud.play(source);
       _handle = handle;
+      _liveHandles.add(handle);
       _hasSource = true;
       playing = true;
       position = Duration.zero;
@@ -487,11 +523,13 @@ class PlayerController extends ChangeNotifier {
       _startPosTimer();
     } catch (e) {
       debugPrint('Playback error: $e');
+      if (_disposed || token != _playToken) return;
       playing = false;
       _hasSource = false;
       _handle = null;
       _setError('Cannot play: ${track.displayTitle}');
     }
+    if (_disposed || token != _playToken) return;
     _savePlaylist();
     notifyListeners();
   }
@@ -547,6 +585,7 @@ class PlayerController extends ChangeNotifier {
   }
 
   Future<void> stop() async {
+    _playToken++;
     await _stopVoice();
     playing = false;
     _completed = false;
@@ -992,6 +1031,7 @@ class PlayerController extends ChangeNotifier {
   }
 
   void _resetPlayback() {
+    _playToken++;
     playing = false;
     position = Duration.zero;
     duration = Duration.zero;
@@ -1100,6 +1140,7 @@ class PlayerController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _playToken++;
     _errorTimer?.cancel();
     _stopPosTimer();
     _soundSub?.cancel();
