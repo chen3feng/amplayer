@@ -73,6 +73,8 @@ class MainWindow extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
                         _VolumeControl(c: c),
+                        const SizedBox(height: 4),
+                        _BalanceControl(c: c),
                         const Spacer(),
                         Row(
                           mainAxisSize: MainAxisSize.min,
@@ -131,6 +133,7 @@ class MainWindow extends StatelessWidget {
       child: child,
       itemBuilder: (context) => [
         skinMenuItem('add', 'Add files...'),
+        skinMenuItem('add_dir', 'Add dir...'),
         skinMenuItem('library', 'Media Library'),
         const PopupMenuDivider(height: 8),
         skinMenuItem('eq', 'Equalizer', checked: c.showEq),
@@ -156,6 +159,9 @@ class MainWindow extends StatelessWidget {
         switch (v) {
           case 'add':
             await ejectPickFiles(context, c);
+            break;
+          case 'add_dir':
+            await openFolderToPlaylist(context, c);
             break;
           case 'library':
             await showMediaLibrary(context, c);
@@ -247,6 +253,51 @@ class _VolumeControl extends StatelessWidget {
                 onChanged: c.setVolume,
               ),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Left/right balance slider below the volume control.
+class _BalanceControl extends StatelessWidget {
+  final PlayerController c;
+
+  const _BalanceControl({required this.c});
+
+  @override
+  Widget build(BuildContext context) {
+    final pct = (c.balance * 100).round();
+    final label = pct == 0
+        ? 'Balance center'
+        : pct < 0
+        ? 'Balance left ${-pct}%'
+        : 'Balance right $pct%';
+    final labelStyle = SkinText.label(
+      11,
+    ).copyWith(color: Skin.textDim, letterSpacing: 0);
+    return SizedBox(
+      height: 22,
+      child: Row(
+        children: [
+          SizedBox(
+            width: 14,
+            child: Text('L', textAlign: TextAlign.center, style: labelStyle),
+          ),
+          Expanded(
+            child: Tooltip(
+              message: '$label (double-click to center)',
+              waitDuration: const Duration(milliseconds: 450),
+              child: BalanceSlider(
+                value: c.balance,
+                onChanged: c.setBalance,
+              ),
+            ),
+          ),
+          SizedBox(
+            width: 14,
+            child: Text('R', textAlign: TextAlign.center, style: labelStyle),
           ),
         ],
       ),
@@ -448,7 +499,7 @@ class _ControlsRow extends StatelessWidget {
                 child: const SizedBox(
                   width: 52,
                   height: 56,
-                  child: Center(child: SkinIcon(SkinIconType.bolt, size: 48)),
+                  child: Center(child: SkinIcon(SkinIconType.logo, size: 48)),
                 ),
               ),
             ),

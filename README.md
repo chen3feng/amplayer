@@ -34,6 +34,7 @@ Each release ships packages for every platform:
 - **Two switchable skins** — **Original** (default): indigo panels, steel buttons,
   green seven-segment LCD, gold faders/knobs and blue playlist selection; and
   **Bento**: dark graphite panels, silver buttons, white display and blue accents.
+  The corner logo is an orange angular "A" mark inspired by the app icon.
   Pick either from the main menu (W → Theme); the choice is persisted. The main
   window title bar is branded **AMPLAYER**.
 - **Main Player**
@@ -43,6 +44,7 @@ Each release ships packages for every platform:
     when no engine is attached, e.g. in tests)
   - Seek bar (tap or drag), transport controls (prev / play / pause / stop / next)
   - **Volume slider + mute button** (persisted)
+  - **Balance slider (L / R)** (persisted; double-click to center)
   - Eject button opens the native file picker and plays the first new track
   - Shuffle, repeat (off → all → one) and crossfade toggles
   - EQ / ML / PL panel buttons, main menu, About dialog
@@ -67,7 +69,8 @@ Each release ships packages for every platform:
     selection attached to the right tracks)
   - Filter field, track-jump dropdown
   - **M3U / M3U8 / PLS import** and **M3U / PLS export** via the native file picker
-  - Add / Del / Sel / Sort, shuffle order, clear playlist, Media Library
+  - Add (files or directory, with duplicate-path skipping) / Del / Sel / Sort,
+    shuffle order, clear playlist, Media Library
 - **Android background playback** — `audio_service` media session keeps music
   playing when the app is backgrounded and exposes play / pause / prev / next /
   stop / seek in the notification and on the lock screen.
@@ -97,7 +100,7 @@ Each release ships packages for every platform:
 | `←` / `→` | Seek back / forward 5 seconds |
 | `↑` / `↓` | Volume up / down 5% |
 | `L` | Open files and play |
-| `Shift+L` | Open folder (adds every audio file recursively) |
+| `Shift+L` | Add directory (adds every audio file recursively, skipping duplicates) |
 | `J` | Jump to track |
 | `↑` / `↓` (playlist focused) | Select previous / next track |
 | `PgUp` / `PgDn` (playlist focused) | Select one page up / down |
@@ -161,7 +164,7 @@ lib/
     equalizer_window.dart    equalizer window + response graph
     playlist_window.dart     playlist editor window (reorder, multi-select)
     skin_widgets.dart        buttons, title bar, window frame, sliders, menus
-    skin_icons.dart          vector icon set (transport, volume, bolt, ...)
+    skin_icons.dart          vector icon set (transport, volume, logo, ...)
     digital_display.dart     seven-segment time display
     visualizer.dart          spectrum analyzer (real FFT + simulated fallback)
     actions.dart             file pickers, playlist import/export, dialogs

@@ -508,12 +508,24 @@ class _PlaylistWindowState extends State<PlaylistWindow> {
       height: 28,
       child: Row(
         children: [
-          SkinButton(
-            width: 46,
-            height: 28,
-            tooltip: 'Add files',
-            onTap: () => addFilesToPlaylist(context, c),
-            child: Text('Add', style: SkinText.button(14)),
+          skinMenu(
+            tooltip: 'Add files or directory',
+            child: SkinButton(
+              width: 46,
+              height: 28,
+              child: Text('Add', style: SkinText.button(14)),
+            ),
+            itemBuilder: (context) => [
+              skinMenuItem('files', 'Add files...'),
+              skinMenuItem('dir', 'Add dir...'),
+            ],
+            onSelected: (v) async {
+              if (v == 'files') {
+                await addFilesToPlaylist(context, c);
+              } else if (v == 'dir') {
+                await openFolderToPlaylist(context, c);
+              }
+            },
           ),
           const SizedBox(width: 4),
           SkinButton(
@@ -595,6 +607,7 @@ class _PlaylistWindowState extends State<PlaylistWindow> {
             ),
             itemBuilder: (context) => [
               skinMenuItem('add', 'Add files...'),
+              skinMenuItem('addDir', 'Add dir...'),
               skinMenuItem('import', 'Import M3U / PLS...'),
               skinMenuItem('exportM3u', 'Export M3U...'),
               skinMenuItem('exportPls', 'Export PLS...'),
@@ -608,6 +621,9 @@ class _PlaylistWindowState extends State<PlaylistWindow> {
               switch (v) {
                 case 'add':
                   await addFilesToPlaylist(context, c);
+                  break;
+                case 'addDir':
+                  await openFolderToPlaylist(context, c);
                   break;
                 case 'import':
                   await importPlaylistFile(c);

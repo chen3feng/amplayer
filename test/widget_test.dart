@@ -147,6 +147,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('About amplayer'), findsOneWidget);
     expect(find.text('Media Library'), findsOneWidget);
+    expect(find.text('Add dir...'), findsOneWidget);
   });
 
   testWidgets('Main menu switches between Original and Bento themes',
@@ -267,6 +268,35 @@ void main() {
     c.setVolume(0.6);
     expect(c.muted, isFalse);
     expect(c.volume, closeTo(0.6, 1e-9));
+  });
+
+  test('Balance clamps to [-1, 1] and persists', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final c = PlayerController(prefs, bindAudio: false);
+    expect(c.balance, 0.0);
+    c.setBalance(-0.4);
+    expect(c.balance, closeTo(-0.4, 1e-9));
+    c.setBalance(2.0);
+    expect(c.balance, 1.0);
+    final c2 = PlayerController(prefs, bindAudio: false);
+    expect(c2.balance, 1.0);
+    c2.setBalance(-2.0);
+    expect(c2.balance, -1.0);
+  });
+
+  test('addFiles skips duplicate paths', () async {
+    final c = await _testController();
+    final before = c.playlist.length;
+    c.addFiles([
+      '/music/A.mp3',
+      '/music/A.mp3',
+      '/music\\A.mp3',
+      '/music/B.mp3',
+    ]);
+    expect(c.playlist.length, before + 2);
+    c.addFiles(['/music/B.mp3']);
+    expect(c.playlist.length, before + 2);
   });
 
   test('Multi-select and reorder keep the current track', () async {
@@ -444,10 +474,19 @@ void main() {
     await tester.drag(find.byType(VolumeSlider), const Offset(-400, 0));
     await tester.pump();
     expect(c.volume, lessThan(0.1));
+    expect(find.byType(BalanceSlider), findsOneWidget);
+    await tester.drag(find.byType(BalanceSlider), const Offset(-400, 0));
+    await tester.pump();
+    expect(c.balance, lessThan(-0.9));
+    await tester.drag(find.byType(BalanceSlider), const Offset(800, 0));
+    await tester.pump();
+    expect(c.balance, greaterThan(0.9));
     await tester.tap(find.byTooltip('Mute'));
     await tester.pump();
     expect(c.muted, isTrue);
     expect(find.byTooltip('Unmute'), findsOneWidget);
+    // Let the balance slider's double-tap recognizer time out.
+    await tester.pump(const Duration(milliseconds: 400));
   });
 
   testWidgets('Playlist long-press toggles multi-selection', (tester) async {

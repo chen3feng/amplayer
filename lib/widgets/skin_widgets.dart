@@ -873,3 +873,142 @@ class _VolumeSliderPainter extends CustomPainter {
   bool shouldRepaint(covariant _VolumeSliderPainter old) =>
       old.value != value || old.muted != muted || old.palette != palette;
 }
+
+/// Compact horizontal balance slider (-1 = left, 0 = center, +1 = right).
+class BalanceSlider extends StatefulWidget {
+  final double value;
+  final ValueChanged<double> onChanged;
+  final bool enabled;
+
+  const BalanceSlider({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.enabled = true,
+  });
+
+  @override
+  State<BalanceSlider> createState() => _BalanceSliderState();
+}
+
+class _BalanceSliderState extends State<BalanceSlider> {
+  double _width = 0;
+
+  void _update(Offset local) {
+    if (_width <= 0 || !widget.enabled) return;
+    const knobW = 12.0;
+    final f = ((local.dx - knobW / 2) / (_width - knobW)).clamp(0.0, 1.0);
+    widget.onChanged((f * 2 - 1).clamp(-1.0, 1.0).toDouble());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final v = widget.value.clamp(-1.0, 1.0).toDouble();
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        _width = constraints.maxWidth;
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: (d) => _update(d.localPosition),
+          onHorizontalDragStart: (d) => _update(d.localPosition),
+          onHorizontalDragUpdate: (d) => _update(d.localPosition),
+          onDoubleTap: widget.enabled ? () => widget.onChanged(0) : null,
+          child: SizedBox(
+            height: 22,
+            child: CustomPaint(
+              painter: _BalanceSliderPainter(v, palette: Skin.palette),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _BalanceSliderPainter extends CustomPainter {
+  final double value;
+  final SkinPalette palette;
+
+  _BalanceSliderPainter(this.value, {required this.palette});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cy = size.height / 2;
+    final w = size.width;
+    const knobW = 12.0;
+    const knobH = 16.0;
+
+    final groove = Rect.fromLTWH(0, cy - 3, w, 6);
+    final gr = RRect.fromRectAndRadius(groove, const Radius.circular(2));
+    canvas.drawRRect(gr, Paint()..color = palette.volumeGroove);
+    canvas.drawRRect(
+      gr,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1
+        ..color = palette.volumeGrooveBorder,
+    );
+
+    // Center detent tick.
+    final centerX = w / 2;
+    canvas.drawLine(
+      Offset(centerX, cy - 3.5),
+      Offset(centerX, cy + 3.5),
+      Paint()
+        ..color = palette.volumeGrooveBorder
+        ..strokeWidth = 1,
+    );
+
+    final kx = (value + 1) * 0.5 * (w - knobW);
+    final knobCenter = kx + knobW / 2;
+
+    // Fill from center toward the thumb.
+    final fillLeft = knobCenter < centerX ? knobCenter : centerX;
+    final fillRight = knobCenter < centerX ? centerX : knobCenter;
+    if (fillRight - fillLeft > 1) {
+      final fr = RRect.fromRectAndRadius(
+        Rect.fromLTRB(fillLeft, cy - 2, fillRight, cy + 2),
+        const Radius.circular(1.5),
+      );
+      canvas.drawRRect(
+        fr,
+        Paint()
+          ..shader = LinearGradient(
+            colors: [palette.greenDim, palette.green],
+          ).createShader(Rect.fromLTWH(0, cy - 2, w, 4)),
+      );
+    }
+
+    final kr = RRect.fromRectAndRadius(
+      Rect.fromLTWH(kx, cy - knobH / 2, knobW, knobH),
+      const Radius.circular(2),
+    );
+    canvas.drawRRect(
+      kr.shift(const Offset(0, 1)),
+      Paint()
+        ..color = const Color(0x77000000)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.5),
+    );
+    canvas.drawRRect(
+      kr,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: palette.knobGradient,
+          stops: const [0.0, 0.5, 1.0],
+        ).createShader(Rect.fromLTWH(kx, cy - knobH / 2, knobW, knobH)),
+    );
+    canvas.drawRRect(
+      kr,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.1
+        ..color = palette.knobBorder,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _BalanceSliderPainter old) =>
+      old.value != value || old.palette != palette;
+}

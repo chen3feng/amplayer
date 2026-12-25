@@ -128,6 +128,9 @@ class PlayerController extends ChangeNotifier {
   Duration position = Duration.zero;
   Duration duration = Duration.zero;
   double volume = 0.8;
+
+  /// Stereo balance: -1 = full left, 0 = center, +1 = full right.
+  double balance = 0.0;
   bool muted = false;
   bool shuffle = false;
   bool crossfade = false;
@@ -208,6 +211,7 @@ class PlayerController extends ChangeNotifier {
       playlist.length - 1,
     );
     volume = (_prefs.getDouble('volume') ?? 0.8).clamp(0.0, 1.0);
+    balance = (_prefs.getDouble('balance') ?? 0.0).clamp(-1.0, 1.0);
     muted = _prefs.getBool('muted') ?? false;
     shuffle = _prefs.getBool('shuffle') ?? false;
     repeat =
@@ -306,6 +310,19 @@ class PlayerController extends ChangeNotifier {
       _soloud.setGlobalVolume(g);
     } catch (e) {
       debugPrint('Volume error: $e');
+    }
+  }
+
+  /// Applies left/right balance to the active voice.
+  void _applyBalance() {
+    final h = _handle;
+    if (!_engineReady || h == null || !_soloud.isInitialized) return;
+    try {
+      if (_soloud.getIsValidVoiceHandle(h)) {
+        _soloud.setPan(h, balance.clamp(-1.0, 1.0).toDouble());
+      }
+    } catch (e) {
+      debugPrint('Balance error: $e');
     }
   }
 
@@ -466,6 +483,7 @@ class PlayerController extends ChangeNotifier {
         duration = track.duration ?? Duration.zero;
       }
       _applyVolume();
+      _applyBalance();
       _startPosTimer();
     } catch (e) {
       debugPrint('Playback error: $e');
@@ -607,6 +625,13 @@ class PlayerController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setBalance(double v) {
+    balance = v.clamp(-1.0, 1.0).toDouble();
+    _prefs.setDouble('balance', balance);
+    _applyBalance();
+    notifyListeners();
+  }
+
   void toggleMute() {
     muted = !muted;
     _prefs.setBool('muted', muted);
@@ -696,12 +721,25 @@ class PlayerController extends ChangeNotifier {
 
   /// Adds files synchronously (so playback can start immediately) and probes
   /// tags/duration in the background, updating tracks as results arrive.
+  static String _pathKey(String path) {
+    var key = path.replaceAll('\\', '/');
+    if (defaultTargetPlatform == TargetPlatform.windows ||
+        defaultTargetPlatform == TargetPlatform.macOS) {
+      key = key.toLowerCase();
+    }
+    return key;
+  }
+
   void addFiles(List<String> paths) {
     if (paths.isEmpty) return;
     final wasEmpty = playlist.isEmpty;
+    final existing = <String>{
+      for (final t in playlist)
+        if (!t.isAsset) _pathKey(t.path),
+    };
     final added = <Track>[];
     for (final path in paths) {
-      if (playlist.any((t) => !t.isAsset && t.path == path)) continue;
+      if (!existing.add(_pathKey(path))) continue;
       final t = Track.fromPath(path);
       playlist.add(t);
       added.add(t);
