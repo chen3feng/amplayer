@@ -167,18 +167,18 @@ class SkinPalette {
     insetBorder: Color(0xFF05060A),
     screenBorder: Color(0xFF1D1D2D),
     buttonGradient: [
-      Color(0xFFC9D2DC),
-      Color(0xFFADB5C6),
-      Color(0xFF8D8EA0),
-      Color(0xFF66748A),
+      Color(0xFFC9D4DC),
+      Color(0xFFBDCED6),
+      Color(0xFFA8BBC7),
+      Color(0xFF97A8B9),
     ],
     buttonPressedGradient: [
-      Color(0xFF6E7A90),
-      Color(0xFF8D96A8),
-      Color(0xFF7B8494),
+      Color(0xFF8C9CAA),
+      Color(0xFF7B8C9C),
+      Color(0xFF6E7F90),
     ],
-    buttonBorder: Color(0xFF232337),
-    buttonPressedBorder: Color(0xFF1A1A2C),
+    buttonBorder: Color(0xFF4A5A6B),
+    buttonPressedBorder: Color(0xFF141826),
     windowGradient: [
       Color(0xFF3E3E62),
       Color(0xFF353554),
@@ -502,14 +502,19 @@ class SkinTheme {
 /// Hard-edged bevel surface used by the classic Winamp-style theme.
 enum BevelSurface { raised, inset, screen, window, titleBar, titleInner }
 
-/// Paints a hard 1px bevel: dark outer border, then a light/dark inner edge.
+/// Paints a hard 1px bevel: outer border, then a light/dark inner edge.
 /// When [inset] or [pressed] is true the highlight and shadow swap sides.
+/// Supplying [borderTopLeft] / [borderBottomRight] gives the outer border its
+/// own raised bevel (lit top/left, shadowed bottom/right) like Winamp's
+/// classic buttons.
 void paintHardSurface(
   Canvas canvas,
   Rect rect, {
   Color? color,
   Gradient? gradient,
   required Color border,
+  Color? borderTopLeft,
+  Color? borderBottomRight,
   required Color highlight,
   required Color shadow,
   bool inset = false,
@@ -537,14 +542,37 @@ void paintHardSurface(
   }
   canvas.drawRRect(rrect, fill);
 
-  canvas.drawRRect(
-    rrect.deflate(0.5),
-    Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1
-      ..color = border
-      ..isAntiAlias = false,
-  );
+  if (radius == 0 && (borderTopLeft != null || borderBottomRight != null)) {
+    final tl = borderTopLeft ?? border;
+    final br = borderBottomRight ?? border;
+    final edge = Paint()..isAntiAlias = false;
+    // Draw the shadowed edges first so the lit top/left wins the corners.
+    canvas.drawRect(
+      Rect.fromLTWH(rect.left, rect.bottom - 1, rect.width, 1),
+      edge..color = br,
+    );
+    canvas.drawRect(
+      Rect.fromLTWH(rect.right - 1, rect.top, 1, rect.height),
+      edge..color = br,
+    );
+    canvas.drawRect(
+      Rect.fromLTWH(rect.left, rect.top, rect.width, 1),
+      edge..color = tl,
+    );
+    canvas.drawRect(
+      Rect.fromLTWH(rect.left, rect.top, 1, rect.height),
+      edge..color = tl,
+    );
+  } else {
+    canvas.drawRRect(
+      rrect.deflate(0.5),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1
+        ..color = border
+        ..isAntiAlias = false,
+    );
+  }
 
   final inner = rect.deflate(1.0);
   if (inner.width < 2 || inner.height < 2) return;
@@ -624,6 +652,9 @@ class _BevelBoxPainter extends BoxPainter {
     final p = d.palette;
     switch (d.surface) {
       case BevelSurface.raised:
+        final bright = Color.lerp(p.panelHi, Colors.white, 0.75)!;
+        final edge = Color.lerp(p.panelLo, p.sliderHighlight, 0.82)!;
+        final mid = Color.lerp(p.buttonGradient[2], p.panelLo, 0.5)!;
         paintHardSurface(
           canvas,
           rect,
@@ -636,8 +667,10 @@ class _BevelBoxPainter extends BoxPainter {
                 : const [0.0, 0.18, 0.72, 1.0],
           ),
           border: d.pressed ? p.buttonPressedBorder : p.buttonBorder,
-          highlight: p.panelHi,
-          shadow: p.bevelDark,
+          borderTopLeft: d.pressed ? p.panelLo : edge,
+          borderBottomRight: d.pressed ? edge : p.panelLo,
+          highlight: d.pressed ? edge : bright,
+          shadow: d.pressed ? p.bevelDark : mid,
           pressed: d.pressed,
           dropShadow: true,
         );
@@ -649,8 +682,8 @@ class _BevelBoxPainter extends BoxPainter {
           color: d.color ?? p.insetFill,
           gradient: d.gradient,
           border: p.insetBorder,
-          highlight: p.sliderHighlight.withValues(alpha: 0.8),
-          shadow: p.bevelDark,
+          highlight: p.sliderHighlight.withValues(alpha: 0.9),
+          shadow: p.windowEdge,
           inset: true,
         );
         break;
@@ -664,8 +697,8 @@ class _BevelBoxPainter extends BoxPainter {
             colors: p.screenGradient,
             stops: const [0.0, 0.55, 1.0],
           ),
-          border: p.screenBorder,
-          highlight: p.panelLo,
+          border: p.windowEdge,
+          highlight: p.sliderHighlight.withValues(alpha: 0.65),
           shadow: p.windowEdge,
           inset: true,
         );
@@ -681,7 +714,7 @@ class _BevelBoxPainter extends BoxPainter {
             stops: const [0.0, 0.28, 0.8, 1.0],
           ),
           border: p.windowEdge,
-          highlight: p.panelHi.withValues(alpha: 0.35),
+          highlight: p.sliderHighlight.withValues(alpha: 0.65),
           shadow: p.bevelDark,
           dropShadow: true,
           dropOffset: 2,
@@ -698,8 +731,8 @@ class _BevelBoxPainter extends BoxPainter {
             stops: const [0.0, 0.5, 1.0],
           ),
           border: p.titleBarBorder,
-          highlight: p.panelHi.withValues(alpha: 0.4),
-          shadow: p.bevelDark,
+          highlight: p.sliderHighlight.withValues(alpha: 0.55),
+          shadow: p.windowEdge,
         );
         break;
       case BevelSurface.titleInner:
@@ -713,7 +746,7 @@ class _BevelBoxPainter extends BoxPainter {
             stops: const [0.0, 0.5, 1.0],
           ),
           border: p.titleInnerBorder,
-          highlight: p.panelHi.withValues(alpha: 0.35),
+          highlight: p.sliderHighlight.withValues(alpha: 0.45),
           shadow: p.bevelDark,
           inset: true,
         );
