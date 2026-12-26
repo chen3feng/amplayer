@@ -8,17 +8,64 @@ import 'package:window_manager/window_manager.dart';
 
 import 'app.dart';
 import 'services/background_audio.dart';
+import 'services/window_fit.dart';
 import 'services/window_title.dart';
 import 'state/player_controller.dart';
 
-Future<void> _initWindowTitle(PlayerController controller) async {
-  if (!supportsNativeWindowTitle) return;
+const MethodChannel _windowChannel = MethodChannel('amplayer/window');
+
+Future<void> _setWindowAspectRatio(double ratio) async {
+  if (Platform.isMacOS) {
+    // window_manager cannot clear macOS contentAspectRatio, so use the native
+    // runner channel which accepts null to remove the constraint.
+    await _windowChannel.invokeMethod(
+      'setContentAspectRatio',
+      ratio > 0 ? ratio : null,
+    );
+  } else {
+    // window_manager clears the constraint for non-positive values.
+    await windowManager.setAspectRatio(ratio > 0 ? ratio : -1);
+  }
+}
+
+class _ResizeEndRefitter with WindowListener {
+  _ResizeEndRefitter(this._fitter);
+
+  final DesktopWindowFitter _fitter;
+
+  @override
+  void onWindowResized() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _fitter.refit();
+    });
+  }
+}
+
+Future<DesktopWindowFitter?> _initDesktopWindow(
+  PlayerController controller,
+) async {
+  if (!supportsNativeWindowTitle) return null;
   try {
     await windowManager.ensureInitialized();
+    // Maximizing or fullscreening would letterbox the stage; keep the window
+    // at its fitted size/aspect instead.
+    await windowManager.setMaximizable(false);
     final sync = WindowTitleSync(controller, setTitle: windowManager.setTitle);
     await sync.applyCurrent();
+    final fitter = DesktopWindowFitter(
+      readBounds: windowManager.getBounds,
+      writeBounds: (bounds) => windowManager.setBounds(bounds),
+      writeAspectRatio: _setWindowAspectRatio,
+      writeMinimumSize: windowManager.setMinimumSize,
+      writeMaximumSize: windowManager.setMaximumSize,
+      isMaximized: windowManager.isMaximized,
+      isFullScreen: windowManager.isFullScreen,
+    );
+    windowManager.addListener(_ResizeEndRefitter(fitter));
+    return fitter;
   } catch (e) {
-    debugPrint('Window title init error: $e');
+    debugPrint('Desktop window init error: $e');
+    return null;
   }
 }
 
@@ -35,9 +82,9 @@ Future<void> main() async {
   );
   final prefs = await SharedPreferences.getInstance();
   final controller = PlayerController(prefs);
-  await _initWindowTitle(controller);
+  final windowFitter = await _initDesktopWindow(controller);
   if (!kIsWeb && (Platform.isAndroid || Platform.isWindows)) {
     await initBackgroundAudio(controller);
   }
-  runApp(AmplayerApp(controller: controller));
+  runApp(AmplayerApp(controller: controller, windowFitter: windowFitter));
 }
