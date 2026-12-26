@@ -8,6 +8,7 @@ import 'package:window_manager/window_manager.dart';
 
 import 'app.dart';
 import 'services/background_audio.dart';
+import 'services/media_keys.dart';
 import 'services/window_fit.dart';
 import 'services/window_title.dart';
 import 'state/player_controller.dart';
@@ -85,6 +86,9 @@ Future<void> main() async {
   final windowFitter = await _initDesktopWindow(controller);
   if (!kIsWeb && (Platform.isAndroid || Platform.isWindows)) {
     await initBackgroundAudio(controller);
+  } else {
+    // macOS Control Center / media keys and Linux MPRIS.
+    await initMediaKeys(controller);
   }
   runApp(AmplayerApp(controller: controller, windowFitter: windowFitter));
 }

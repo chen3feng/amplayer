@@ -45,6 +45,7 @@ dependencies:
   audio_decoder: 0.9.4
   audio_service_win: 0.1.1
   window_manager: 0.5.2
+  dbus: ^0.8.1
 dev_dependencies:
   flutter_test:
     sdk: flutter
