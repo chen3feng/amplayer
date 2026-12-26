@@ -127,13 +127,16 @@ class AmplayerAudioHandler extends BaseAudioHandler {
   }
 }
 
-/// Initializes the Android media session. No-op on desktop platforms.
-Future<void> initAndroidBackgroundAudio(PlayerController c) async {
-  if (kIsWeb || !Platform.isAndroid) return;
+/// Initializes the platform media session: Android's notification/lock-screen
+/// controls and Windows' System Media Transport Controls (taskbar media
+/// overlay and hardware media keys). No-op on other platforms.
+Future<void> initBackgroundAudio(PlayerController c) async {
+  if (kIsWeb || !(Platform.isAndroid || Platform.isWindows)) return;
   try {
     await AudioService.init(
       builder: () => AmplayerAudioHandler(c),
       config: const AudioServiceConfig(
+        // Also used as the SMTC app id on Windows.
         androidNotificationChannelId: 'com.chen3feng.amplayer.playback',
         androidNotificationChannelName: 'Playback',
         androidNotificationChannelDescription: 'amplayer playback controls',

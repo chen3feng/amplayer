@@ -22,8 +22,8 @@ Future<void> main() async {
   );
   final prefs = await SharedPreferences.getInstance();
   final controller = PlayerController(prefs);
-  if (!kIsWeb && Platform.isAndroid) {
-    await initAndroidBackgroundAudio(controller);
+  if (!kIsWeb && (Platform.isAndroid || Platform.isWindows)) {
+    await initBackgroundAudio(controller);
   }
   runApp(AmplayerApp(controller: controller));
 }
