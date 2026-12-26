@@ -4,6 +4,7 @@
 
 list(APPEND FLUTTER_PLUGIN_LIST
   audio_decoder
+  audio_service_win
 )
 
 list(APPEND FLUTTER_FFI_PLUGIN_LIST

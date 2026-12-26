@@ -57,6 +57,13 @@ add_subdirectory("runner")
 # them to the application.
 include(flutter/generated_plugins.cmake)
 
+# audio_service_win uses C++/WinRT. Under C++17 the Windows SDK falls back to
+# the deprecated <experimental/coroutine> header, which newer MSVC STL
+# versions reject; compile it as C++20 so the standard <coroutine> is used.
+if(TARGET audio_service_win_plugin)
+  target_compile_features(audio_service_win_plugin PRIVATE cxx_std_20)
+endif()
+
 
 # === Installation ===
 # Support files are copied into place next to the executable, so that it can
