@@ -134,7 +134,8 @@ jobs:
       - name: Install Linux build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libstdc++-12-dev libasound2-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
+          # tray_manager (AppIndicator) and hotkey_manager (keybinder) native deps.
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libstdc++-12-dev libasound2-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libayatana-appindicator3-dev libkeybinder-3.0-dev
 
       - uses: subosito/flutter-action@v2
         with:
