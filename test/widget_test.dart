@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -335,6 +336,150 @@ void main() {
 
     Skin.applyTheme(AppTheme.modern);
     expect(SkinText.button().shadows, isNull);
+  });
+
+  testWidgets('Right-click in the main window opens the main menu', (
+    tester,
+  ) async {
+    final c = await _testController();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: AnimatedBuilder(
+              animation: c,
+              builder: (_, _) => MainWindow(c: c),
+            ),
+          ),
+        ),
+      ),
+    );
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byType(MainWindow)),
+      kind: PointerDeviceKind.mouse,
+      buttons: kSecondaryButton,
+    );
+    await gesture.up();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('About amplayer'), findsOneWidget);
+    expect(find.text('Media Library'), findsOneWidget);
+    expect(find.text('Add dir...'), findsOneWidget);
+    expect(find.text('File info...'), findsOneWidget);
+    expect(find.text('Time remaining'), findsOneWidget);
+    expect(find.text('Stop after current'), findsOneWidget);
+    expect(find.text('Stop with fadeout'), findsOneWidget);
+    expect(find.text('Jump to time...'), findsOneWidget);
+    expect(find.text('History...'), findsOneWidget);
+    expect(find.text('Bookmarks...'), findsOneWidget);
+    expect(find.text('Bookmark current track'), findsOneWidget);
+
+    expect(c.showEq, isTrue);
+    await tester.tap(find.text('Equalizer'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(c.showEq, isFalse);
+  });
+
+  testWidgets('Mouse wheel adjusts volume, balance and seeks', (tester) async {
+    final c = await _testController();
+    c.playlist.clear();
+    c.playlist.add(
+      Track(
+        id: 'long',
+        title: 'Long',
+        artist: 'Artist',
+        path: '/music/long.mp3',
+        duration: const Duration(minutes: 4),
+      ),
+    );
+    await c.playIndex(0);
+    c.setVolume(0.5);
+    c.setBalance(0.0);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: AnimatedBuilder(
+              animation: c,
+              builder: (_, _) => MainWindow(c: c),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final pointer = TestPointer(1, PointerDeviceKind.mouse);
+    Future<void> scrollAt(Finder finder, double dy) async {
+      pointer.hover(tester.getCenter(finder));
+      await tester.sendEventToBinding(pointer.scroll(Offset(0, dy)));
+      await tester.pump();
+    }
+
+    await scrollAt(find.byType(VolumeSlider), -120);
+    expect(c.volume, closeTo(0.55, 1e-9));
+    await scrollAt(find.byType(VolumeSlider), 120);
+    expect(c.volume, closeTo(0.5, 1e-9));
+    c.setVolume(0.98);
+    await tester.pump();
+    await scrollAt(find.byType(VolumeSlider), -120);
+    expect(c.volume, 1.0);
+
+    await scrollAt(find.byType(BalanceSlider), -120);
+    expect(c.balance, closeTo(0.05, 1e-9));
+    await scrollAt(find.byType(BalanceSlider), 120);
+    await scrollAt(find.byType(BalanceSlider), 120);
+    expect(c.balance, closeTo(-0.05, 1e-9));
+
+    // Seek ±5 s, clamped to the track bounds.
+    await scrollAt(find.byType(SeekBar), -120);
+    expect(c.position, const Duration(seconds: 5));
+    await scrollAt(find.byType(SeekBar), 120);
+    expect(c.position, Duration.zero);
+    await scrollAt(find.byType(SeekBar), 120);
+    expect(c.position, Duration.zero);
+    await c.seek(const Duration(minutes: 4) - const Duration(seconds: 2));
+    await tester.pump();
+    await scrollAt(find.byType(SeekBar), -120);
+    expect(c.position, const Duration(minutes: 4));
+
+    // Let the balance slider's double-tap recognizer time out.
+    await tester.pump(const Duration(milliseconds: 400));
+  });
+
+  testWidgets('Alt+E / Alt+G / Alt+L toggle panels', (tester) async {
+    final c = await _testController();
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    tester.view.physicalSize = const Size(1200, 800);
+    tester.view.devicePixelRatio = 1.0;
+    await tester.pumpWidget(AmplayerApp(controller: c));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.takeException(), isNull);
+    expect(c.showEq, isTrue);
+    expect(c.showPlaylist, isTrue);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyE);
+    await tester.pump();
+    expect(c.showEq, isFalse);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyE);
+    await tester.pump();
+    expect(c.showEq, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyG);
+    await tester.pump();
+    expect(c.showPlaylist, isFalse);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyE);
+    await tester.pump();
+    expect(c.showEq, isFalse);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyL);
+    await tester.pump();
+    expect(c.showEq, isTrue);
+    expect(c.showPlaylist, isTrue);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
   });
 
   testWidgets('Playlist filter narrows the visible tracks', (tester) async {
@@ -843,6 +988,9 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('KEYBOARD SHORTCUTS'), findsOneWidget);
+    expect(find.text('Alt+E'), findsOneWidget);
+    expect(find.text('Alt+G'), findsOneWidget);
+    expect(find.text('Alt+L'), findsOneWidget);
   });
 
   testWidgets('Playlist keyboard navigation selects and Enter plays', (

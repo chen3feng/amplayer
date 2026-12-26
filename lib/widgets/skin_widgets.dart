@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../skin.dart';
@@ -381,12 +382,17 @@ PopupMenuItem<String> skinMenuItem(
 class SeekBar extends StatefulWidget {
   final double value;
   final ValueChanged<double> onChangeEnd;
+
+  /// Called when the mouse wheel is scrolled over the bar; the delta is
+  /// positive to seek forward and negative to seek backward.
+  final ValueChanged<Duration>? onSeekRelative;
   final bool enabled;
 
   const SeekBar({
     super.key,
     required this.value,
     required this.onChangeEnd,
+    this.onSeekRelative,
     this.enabled = true,
   });
 
@@ -412,42 +418,55 @@ class _SeekBarState extends State<SeekBar> {
     widget.onChangeEnd(f);
   }
 
+  void _onPointerSignal(PointerSignalEvent event) {
+    if (event is! PointerScrollEvent) return;
+    if (!widget.enabled || widget.onSeekRelative == null) return;
+    final dy = event.scrollDelta.dy;
+    if (dy == 0) return;
+    GestureBinding.instance.pointerSignalResolver.register(event, (_) {
+      widget.onSeekRelative!(Duration(seconds: dy < 0 ? 5 : -5));
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final display = (_drag ?? widget.value).clamp(0.0, 1.0);
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        _width = constraints.maxWidth;
-        return GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapDown: (d) {
-            if (!widget.enabled) return;
-            _update(d.localPosition);
-            _commit();
-          },
-          onHorizontalDragStart: (d) {
-            if (widget.enabled) _update(d.localPosition);
-          },
-          onHorizontalDragUpdate: (d) {
-            if (widget.enabled) _update(d.localPosition);
-          },
-          onHorizontalDragEnd: (_) => _commit(),
-          onHorizontalDragCancel: _commit,
-          child: SizedBox(
-            width: double.infinity,
-            height: 22,
-            child: CustomPaint(
-              size: Size(constraints.maxWidth, 22),
-              painter: _SeekBarPainter(
-                display,
-                enabled: widget.enabled,
-                palette: Skin.palette,
-                style: Skin.style,
+    return Listener(
+      onPointerSignal: _onPointerSignal,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          _width = constraints.maxWidth;
+          return GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapDown: (d) {
+              if (!widget.enabled) return;
+              _update(d.localPosition);
+              _commit();
+            },
+            onHorizontalDragStart: (d) {
+              if (widget.enabled) _update(d.localPosition);
+            },
+            onHorizontalDragUpdate: (d) {
+              if (widget.enabled) _update(d.localPosition);
+            },
+            onHorizontalDragEnd: (_) => _commit(),
+            onHorizontalDragCancel: _commit,
+            child: SizedBox(
+              width: double.infinity,
+              height: 22,
+              child: CustomPaint(
+                size: Size(constraints.maxWidth, 22),
+                painter: _SeekBarPainter(
+                  display,
+                  enabled: widget.enabled,
+                  palette: Skin.palette,
+                  style: Skin.style,
+                ),
               ),
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 }
@@ -913,30 +932,43 @@ class _VolumeSliderState extends State<VolumeSlider> {
     widget.onChanged(f.toDouble());
   }
 
+  void _onPointerSignal(PointerSignalEvent event) {
+    if (event is! PointerScrollEvent || !widget.enabled) return;
+    final dy = event.scrollDelta.dy;
+    if (dy == 0) return;
+    GestureBinding.instance.pointerSignalResolver.register(event, (_) {
+      final next = (widget.value + (dy < 0 ? 0.05 : -0.05)).clamp(0.0, 1.0);
+      widget.onChanged(next.toDouble());
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final v = widget.muted ? 0.0 : widget.value.clamp(0.0, 1.0).toDouble();
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        _width = constraints.maxWidth;
-        return GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapDown: (d) => _update(d.localPosition),
-          onHorizontalDragStart: (d) => _update(d.localPosition),
-          onHorizontalDragUpdate: (d) => _update(d.localPosition),
-          child: SizedBox(
-            height: 22,
-            child: CustomPaint(
-              painter: _VolumeSliderPainter(
-                v,
-                muted: widget.muted,
-                palette: Skin.palette,
-                style: Skin.style,
+    return Listener(
+      onPointerSignal: _onPointerSignal,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          _width = constraints.maxWidth;
+          return GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapDown: (d) => _update(d.localPosition),
+            onHorizontalDragStart: (d) => _update(d.localPosition),
+            onHorizontalDragUpdate: (d) => _update(d.localPosition),
+            child: SizedBox(
+              height: 22,
+              child: CustomPaint(
+                painter: _VolumeSliderPainter(
+                  v,
+                  muted: widget.muted,
+                  palette: Skin.palette,
+                  style: Skin.style,
+                ),
               ),
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 }
@@ -1108,30 +1140,43 @@ class _BalanceSliderState extends State<BalanceSlider> {
     widget.onChanged((f * 2 - 1).clamp(-1.0, 1.0).toDouble());
   }
 
+  void _onPointerSignal(PointerSignalEvent event) {
+    if (event is! PointerScrollEvent || !widget.enabled) return;
+    final dy = event.scrollDelta.dy;
+    if (dy == 0) return;
+    GestureBinding.instance.pointerSignalResolver.register(event, (_) {
+      final next = (widget.value + (dy < 0 ? 0.05 : -0.05)).clamp(-1.0, 1.0);
+      widget.onChanged(next.toDouble());
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final v = widget.value.clamp(-1.0, 1.0).toDouble();
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        _width = constraints.maxWidth;
-        return GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapDown: (d) => _update(d.localPosition),
-          onHorizontalDragStart: (d) => _update(d.localPosition),
-          onHorizontalDragUpdate: (d) => _update(d.localPosition),
-          onDoubleTap: widget.enabled ? () => widget.onChanged(0) : null,
-          child: SizedBox(
-            height: 22,
-            child: CustomPaint(
-              painter: _BalanceSliderPainter(
-                v,
-                palette: Skin.palette,
-                style: Skin.style,
+    return Listener(
+      onPointerSignal: _onPointerSignal,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          _width = constraints.maxWidth;
+          return GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapDown: (d) => _update(d.localPosition),
+            onHorizontalDragStart: (d) => _update(d.localPosition),
+            onHorizontalDragUpdate: (d) => _update(d.localPosition),
+            onDoubleTap: widget.enabled ? () => widget.onChanged(0) : null,
+            child: SizedBox(
+              height: 22,
+              child: CustomPaint(
+                painter: _BalanceSliderPainter(
+                  v,
+                  palette: Skin.palette,
+                  style: Skin.style,
+                ),
               ),
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 }
