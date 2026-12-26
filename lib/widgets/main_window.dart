@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
+import '../services/desktop_shell.dart';
 import '../skin.dart';
 import '../state/player_controller.dart';
 import '../utils/format.dart';
@@ -197,6 +198,12 @@ class MainWindow extends StatelessWidget {
       checked: c.isCurrentTrackBookmarked,
       enabled: c.currentTrack != null,
     ),
+    if (supportsDesktopShell)
+      skinMenuItem(
+        'global_hotkeys',
+        'Global hotkeys',
+        checked: c.globalHotkeysEnabled,
+      ),
     skinMenuItem('shortcuts', 'Keyboard shortcuts...'),
     skinMenuItem('about', 'About amplayer'),
     skinMenuItem('exit', 'Exit'),
@@ -278,6 +285,9 @@ class MainWindow extends StatelessWidget {
         break;
       case 'theme_modern':
         c.setTheme(AppTheme.modern);
+        break;
+      case 'global_hotkeys':
+        c.toggleGlobalHotkeys();
         break;
       case 'shortcuts':
         await showShortcutsDialog(context);

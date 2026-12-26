@@ -195,6 +195,10 @@ class PlayerController extends ChangeNotifier {
   bool showEq = true;
   bool showPlaylist = true;
 
+  /// When true desktop builds register system-wide transport hotkeys.
+  /// Persisted across launches.
+  bool globalHotkeysEnabled = true;
+
   bool eqEnabled = true;
   bool eqAuto = false;
   double preamp = 0;
@@ -379,6 +383,7 @@ class PlayerController extends ChangeNotifier {
     }
     showEq = _prefs.getBool('showEq') ?? true;
     showPlaylist = _prefs.getBool('showPlaylist') ?? true;
+    globalHotkeysEnabled = _prefs.getBool('globalHotkeysEnabled') ?? true;
     final themeName = _prefs.getString('theme');
     theme = AppTheme.values.firstWhere(
       (t) => t.name == themeName,
@@ -1734,6 +1739,16 @@ class PlayerController extends ChangeNotifier {
     crossfade = !crossfade;
     notifyListeners();
   }
+
+  /// Enables or disables system-wide desktop hotkeys and persists the choice.
+  void setGlobalHotkeysEnabled(bool enabled) {
+    if (globalHotkeysEnabled == enabled) return;
+    globalHotkeysEnabled = enabled;
+    _prefs.setBool('globalHotkeysEnabled', enabled);
+    notifyListeners();
+  }
+
+  void toggleGlobalHotkeys() => setGlobalHotkeysEnabled(!globalHotkeysEnabled);
 
   /// Toggles the main timer between elapsed and remaining time.
   void toggleTimeDisplay() {
