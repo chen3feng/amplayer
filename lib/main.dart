@@ -18,11 +18,15 @@ Future<DesktopWindowFitter?> _initDesktopWindow(
   if (!supportsNativeWindowTitle) return null;
   try {
     await windowManager.ensureInitialized();
+    // Aspect ratio is locked to the visible panel stack, so maximizing or
+    // fullscreening would letterbox the stage; keep the window at its aspect.
+    await windowManager.setMaximizable(false);
     final sync = WindowTitleSync(controller, setTitle: windowManager.setTitle);
     await sync.applyCurrent();
     return DesktopWindowFitter(
       readBounds: windowManager.getBounds,
       writeBounds: (bounds) => windowManager.setBounds(bounds),
+      writeAspectRatio: windowManager.setAspectRatio,
       isMaximized: windowManager.isMaximized,
       isFullScreen: windowManager.isFullScreen,
     );

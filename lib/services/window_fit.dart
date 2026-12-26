@@ -20,6 +20,7 @@ double naturalStageHeight({required bool showEq, required bool showPlaylist}) {
 typedef WindowBoundsReader = Future<Rect> Function();
 typedef WindowBoundsWriter = Future<void> Function(Rect bounds);
 typedef WindowStateReader = Future<bool> Function();
+typedef WindowAspectRatioWriter = Future<void> Function(double aspectRatio);
 
 class _FitRequest {
   const _FitRequest({
@@ -34,25 +35,30 @@ class _FitRequest {
 }
 
 /// Resizes the desktop window so the visible panel stack fills it without
-/// letterboxing, keeping the current window width, position and native chrome
-/// (title bar and borders).
+/// letterboxing. Panel toggles keep the current width and fit the height;
+/// user resizes adjust the other dimension so the stage aspect ratio is
+/// preserved and no side or top/bottom gaps appear.
 class DesktopWindowFitter {
   DesktopWindowFitter({
     required this.readBounds,
     required this.writeBounds,
+    this.writeAspectRatio,
     this.isMaximized,
     this.isFullScreen,
   });
 
   final WindowBoundsReader readBounds;
   final WindowBoundsWriter writeBounds;
+  final WindowAspectRatioWriter? writeAspectRatio;
   final WindowStateReader? isMaximized;
   final WindowStateReader? isFullScreen;
 
   _FitRequest? _pending;
   bool _busy = false;
+  double? _lastStageHeight;
+  Size? _lastTargetContentSize;
 
-  /// Fits the window height to [stageHeight] at the current content width.
+  /// Fits the window to [stageHeight] at the current content size.
   ///
   /// Requests arriving while a resize is in flight are coalesced so the last
   /// panel state always wins.
@@ -88,16 +94,48 @@ class DesktopWindowFitter {
       final frame = await readBounds();
       final chromeWidth = frame.width - request.contentSize.width;
       final chromeHeight = frame.height - request.contentSize.height;
-      final targetContentWidth = request.contentSize.width;
-      final targetContentHeight =
-          request.stageHeight * (targetContentWidth / request.stageWidth);
+
+      final previous = _lastTargetContentSize;
+      final panelChanged = _lastStageHeight != request.stageHeight;
+      if (panelChanged || previous == null) {
+        await writeAspectRatio?.call(request.stageWidth / request.stageHeight);
+      }
+      var fitByWidth = panelChanged || previous == null;
+      if (!fitByWidth) {
+        final dw =
+            (request.contentSize.width - previous.width).abs() / previous.width;
+        final dh =
+            (request.contentSize.height - previous.height).abs() /
+            previous.height;
+        // A taller/shorter drag should change the width instead; a wider or
+        // narrower drag changes the height.
+        fitByWidth = dh <= dw;
+      }
+
+      final double targetContentWidth;
+      final double targetContentHeight;
+      if (fitByWidth) {
+        targetContentWidth = request.contentSize.width;
+        targetContentHeight =
+            request.stageHeight * (targetContentWidth / request.stageWidth);
+      } else {
+        targetContentHeight = request.contentSize.height;
+        targetContentWidth =
+            targetContentHeight * (request.stageWidth / request.stageHeight);
+      }
+
       final targetFrame = Rect.fromLTWH(
         frame.left,
         frame.top,
         targetContentWidth + chromeWidth,
         targetContentHeight + chromeHeight,
       );
-      if ((targetFrame.height - frame.height).abs() < 0.5) return;
+      _lastStageHeight = request.stageHeight;
+      _lastTargetContentSize = Size(targetContentWidth, targetContentHeight);
+      final unchanged =
+          (targetFrame.width - frame.width).abs() < 0.5 &&
+          (targetFrame.height - frame.height).abs() < 0.5;
+      if (unchanged) return;
       await writeBounds(targetFrame);
     } catch (e) {
       debugPrint('Window fit failed: $e');

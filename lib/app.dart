@@ -56,16 +56,19 @@ class PlayerHome extends StatefulWidget {
 class _PlayerHomeState extends State<PlayerHome> {
   bool? _fittedShowEq;
   bool? _fittedShowPlaylist;
+  Size? _fittedContentSize;
 
   void _fitDesktopWindow(PlayerController c, Size contentSize) {
     final fitter = widget.windowFitter;
     if (fitter == null) return;
     if (defaultTargetPlatform == TargetPlatform.android) return;
-    if (_fittedShowEq == c.showEq && _fittedShowPlaylist == c.showPlaylist) {
-      return;
-    }
+    final panelsChanged =
+        _fittedShowEq != c.showEq || _fittedShowPlaylist != c.showPlaylist;
+    final sizeChanged = _fittedContentSize != contentSize;
+    if (!panelsChanged && !sizeChanged) return;
     _fittedShowEq = c.showEq;
     _fittedShowPlaylist = c.showPlaylist;
+    _fittedContentSize = contentSize;
     final stageHeight = naturalStageHeight(
       showEq: c.showEq,
       showPlaylist: c.showPlaylist,
