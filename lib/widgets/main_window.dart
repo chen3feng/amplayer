@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
@@ -17,10 +18,14 @@ import 'visualizer.dart';
 class MainWindow extends StatelessWidget {
   final PlayerController c;
 
-  const MainWindow({super.key, required this.c});
+  /// When true the main player is collapsed to its title bar.
+  final bool shaded;
+
+  const MainWindow({super.key, required this.c, this.shaded = false});
 
   @override
   Widget build(BuildContext context) {
+    final isDesktop = defaultTargetPlatform != TargetPlatform.android;
     return Listener(
       onPointerDown: (event) {
         if ((event.buttons & kSecondaryMouseButton) != 0) {
@@ -29,6 +34,7 @@ class MainWindow extends StatelessWidget {
       },
       child: WinampWindow(
         title: 'AMPLAYER',
+        shaded: shaded,
         leading: [
           _mainMenuButton(
             context,
@@ -53,6 +59,7 @@ class MainWindow extends StatelessWidget {
           ),
         ],
         trailing: [
+          if (isDesktop) shadeButton(shaded, c.toggleMainShade),
           titleButton(SkinIconType.minimize, () {
             if (c.showEq) c.toggleEqWindow();
             if (c.showPlaylist) c.togglePlaylistWindow();
@@ -144,6 +151,15 @@ class MainWindow extends StatelessWidget {
     skinMenuItem('eq', 'Equalizer', checked: c.showEq),
     skinMenuItem('pl', 'Playlist Editor', checked: c.showPlaylist),
     skinMenuItem('output_device', 'Output Device...'),
+    if (defaultTargetPlatform != TargetPlatform.android) ...[
+      const PopupMenuDivider(height: 8),
+      skinMenuItem('always_on_top', 'Always on top', checked: c.alwaysOnTop),
+      skinMenuItem('windowshade', 'Windowshade', checked: c.shadeMain),
+      skinMenuItem('zoom_in', 'Zoom in'),
+      skinMenuItem('zoom_out', 'Zoom out'),
+      skinMenuItem('zoom_reset', 'Reset zoom'),
+      skinMenuItem('double_size', 'Double size', checked: c.zoom == 2.0),
+    ],
     skinMenuItem('mute', c.muted ? 'Unmute' : 'Mute', checked: c.muted),
     skinMenuItem('time_remaining', 'Time remaining', checked: c.timeRemaining),
     skinMenuItem(
@@ -255,6 +271,24 @@ class MainWindow extends StatelessWidget {
         break;
       case 'output_device':
         await showOutputDeviceDialog(context, c);
+        break;
+      case 'always_on_top':
+        c.toggleAlwaysOnTop();
+        break;
+      case 'windowshade':
+        c.toggleMainShade();
+        break;
+      case 'zoom_in':
+        c.zoomIn();
+        break;
+      case 'zoom_out':
+        c.zoomOut();
+        break;
+      case 'zoom_reset':
+        c.resetZoom();
+        break;
+      case 'double_size':
+        c.toggleDoubleSize();
         break;
       case 'mute':
         c.toggleMute();

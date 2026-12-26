@@ -712,9 +712,7 @@ class _FileInfoDialogState extends State<_FileInfoDialog> {
                                 future: _sizeFuture,
                                 builder: (_, snap) => _row(
                                   'File size',
-                                  snap.hasData
-                                      ? fmtFileSize(snap.data!)
-                                      : '—',
+                                  snap.hasData ? fmtFileSize(snap.data!) : '—',
                                 ),
                               ),
                               _row('Path', _orDash(t.path)),
@@ -957,7 +955,10 @@ class _SaveEqPresetDialogState extends State<_SaveEqPresetDialog> {
 }
 
 /// Skinned dialog for deleting user equalizer presets.
-Future<void> showDeleteEqPresetDialog(BuildContext context, PlayerController c) {
+Future<void> showDeleteEqPresetDialog(
+  BuildContext context,
+  PlayerController c,
+) {
   return showDialog<void>(
     context: context,
     barrierColor: const Color(0xAA000000),
@@ -1052,9 +1053,8 @@ class _DeleteEqPresetDialog extends StatelessWidget {
                                   SkinButton(
                                     width: 70,
                                     height: 26,
-                                    onTap: () => c.deleteUserPreset(
-                                      preset.name,
-                                    ),
+                                    onTap: () =>
+                                        c.deleteUserPreset(preset.name),
                                     child: Text(
                                       'Delete',
                                       style: SkinText.button(12),
@@ -2124,6 +2124,10 @@ const List<(String, String)> _shortcutHelp = [
   ('EQ focused: N', 'Toggle EQ on / off'),
   ('EQ focused: A', 'Toggle EQ auto preamp'),
   ('EQ focused: S', 'Open EQ presets'),
+  ('Ctrl/Cmd+=', 'Zoom in'),
+  ('Ctrl/Cmd+-', 'Zoom out'),
+  ('Ctrl/Cmd+0', 'Reset zoom (100%)'),
+  ('Ctrl/Cmd+D', 'Double size (200%)'),
   ('Ctrl/Cmd+H', 'Show play history'),
   ('Ctrl/Cmd+Shift+H', 'Bookmark / unbookmark current track'),
   ('Ctrl+Alt+Space', 'Global: play / pause (desktop)'),

@@ -13,6 +13,8 @@ class _RecordingFitter extends DesktopWindowFitter {
     : super(readBounds: () async => Rect.zero, writeBounds: (_) async {});
 
   final calls = <(Size, double, bool, bool)>[];
+  final zooms = <double>[];
+  final shades = <(bool, bool, bool)>[];
 
   @override
   Future<void> fit({
@@ -20,8 +22,14 @@ class _RecordingFitter extends DesktopWindowFitter {
     required double stageWidth,
     required bool showEq,
     required bool showPlaylist,
+    double zoom = 1.0,
+    bool shadeMain = false,
+    bool shadeEq = false,
+    bool shadePlaylist = false,
   }) async {
     calls.add((contentSize, stageWidth, showEq, showPlaylist));
+    zooms.add(zoom);
+    shades.add((shadeMain, shadeEq, shadePlaylist));
   }
 }
 
