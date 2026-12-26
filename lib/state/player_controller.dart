@@ -2395,15 +2395,22 @@ class PlayerController extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
-  void toggleShuffle() {
-    shuffle = !shuffle;
+  void toggleShuffle() => setShuffle(!shuffle);
+
+  void setShuffle(bool value) {
+    if (shuffle == value) return;
+    shuffle = value;
     _prefs.setBool('shuffle', shuffle);
     _refreshGapless();
     notifyListeners();
   }
 
-  void cycleRepeat() {
-    repeat = LoopMode.values[(repeat.index + 1) % LoopMode.values.length];
+  void cycleRepeat() =>
+      setRepeat(LoopMode.values[(repeat.index + 1) % LoopMode.values.length]);
+
+  void setRepeat(LoopMode value) {
+    if (repeat == value) return;
+    repeat = value;
     _prefs.setInt('repeat', repeat.index);
     _refreshGapless();
     notifyListeners();
