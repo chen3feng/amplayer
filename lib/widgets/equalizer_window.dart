@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -17,7 +18,10 @@ import 'skin_widgets.dart';
 class EqualizerWindow extends StatefulWidget {
   final PlayerController c;
 
-  const EqualizerWindow({super.key, required this.c});
+  /// When true the equalizer is collapsed to its title bar.
+  final bool shaded;
+
+  const EqualizerWindow({super.key, required this.c, this.shaded = false});
 
   @override
   State<EqualizerWindow> createState() => _EqualizerWindowState();
@@ -82,6 +86,7 @@ class _EqualizerWindowState extends State<EqualizerWindow> {
   @override
   Widget build(BuildContext context) {
     final c = widget.c;
+    final isDesktop = defaultTargetPlatform != TargetPlatform.android;
     return CallbackShortcuts(
       bindings: _eqBindings(context),
       child: Focus(
@@ -111,6 +116,7 @@ class _EqualizerWindowState extends State<EqualizerWindow> {
               child: WinampWindow(
                 title: 'EQUALIZER',
                 showGrip: true,
+                shaded: widget.shaded,
                 leading: [
                   Padding(
                     padding: const EdgeInsets.only(right: 2),
@@ -134,6 +140,7 @@ class _EqualizerWindowState extends State<EqualizerWindow> {
                     ),
                   ),
                   const SizedBox(width: 2),
+                  if (isDesktop) shadeButton(widget.shaded, c.toggleEqShade),
                   titleButton(
                     SkinIconType.close,
                     c.toggleEqWindow,

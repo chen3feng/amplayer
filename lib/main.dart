@@ -10,6 +10,7 @@ import 'app.dart';
 import 'services/background_audio.dart';
 import 'services/desktop_shell.dart';
 import 'services/media_keys.dart';
+import 'services/window_effects.dart';
 import 'services/window_fit.dart';
 import 'services/window_title.dart';
 import 'state/player_controller.dart';
@@ -86,6 +87,9 @@ Future<void> main() async {
   final prefs = await SharedPreferences.getInstance();
   final controller = PlayerController(prefs);
   final windowFitter = await _initDesktopWindow(controller);
+  final windowEffects = windowFitter == null
+      ? null
+      : DesktopWindowEffects(setAlwaysOnTop: windowManager.setAlwaysOnTop);
   if (!kIsWeb && (Platform.isAndroid || Platform.isWindows)) {
     await initBackgroundAudio(controller);
   } else {
@@ -102,5 +106,11 @@ Future<void> main() async {
       },
     );
   }
-  runApp(AmplayerApp(controller: controller, windowFitter: windowFitter));
+  runApp(
+    AmplayerApp(
+      controller: controller,
+      windowFitter: windowFitter,
+      windowEffects: windowEffects,
+    ),
+  );
 }
