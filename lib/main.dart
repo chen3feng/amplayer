@@ -9,6 +9,7 @@ import 'package:window_manager/window_manager.dart';
 import 'app.dart';
 import 'services/background_audio.dart';
 import 'services/desktop_shell.dart';
+import 'services/window_effects.dart';
 import 'services/window_fit.dart';
 import 'services/window_title.dart';
 import 'skin_loader.dart';
@@ -87,6 +88,9 @@ Future<void> main() async {
   final bundledSkins = await loadBundledSkins(rootBundle);
   final controller = PlayerController(prefs, bundledSkins: bundledSkins);
   final windowFitter = await _initDesktopWindow(controller);
+  final windowEffects = windowFitter == null
+      ? null
+      : DesktopWindowEffects(setAlwaysOnTop: windowManager.setAlwaysOnTop);
   if (!kIsWeb && (Platform.isAndroid || Platform.isWindows)) {
     await initBackgroundAudio(controller);
   }
@@ -100,5 +104,11 @@ Future<void> main() async {
       },
     );
   }
-  runApp(AmplayerApp(controller: controller, windowFitter: windowFitter));
+  runApp(
+    AmplayerApp(
+      controller: controller,
+      windowFitter: windowFitter,
+      windowEffects: windowEffects,
+    ),
+  );
 }

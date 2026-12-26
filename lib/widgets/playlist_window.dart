@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -47,7 +48,15 @@ class PlaylistWindow extends StatefulWidget {
   /// Used on mobile portrait where the stage stretches to the full screen.
   final bool expand;
 
-  const PlaylistWindow({super.key, required this.c, this.expand = false});
+  /// When true the playlist is collapsed to its title bar.
+  final bool shaded;
+
+  const PlaylistWindow({
+    super.key,
+    required this.c,
+    this.expand = false,
+    this.shaded = false,
+  });
 
   @override
   State<PlaylistWindow> createState() => _PlaylistWindowState();
@@ -194,10 +203,12 @@ class _PlaylistWindowState extends State<PlaylistWindow> {
     final c = widget.c;
     final visible = c.visibleIndices;
 
+    final isDesktop = defaultTargetPlatform != TargetPlatform.android;
     return WinampWindow(
       title: 'PLAYLIST EDITOR',
       showGrip: true,
       expand: widget.expand,
+      shaded: widget.shaded,
       leading: [
         Padding(
           padding: const EdgeInsets.only(right: 2),
@@ -209,6 +220,7 @@ class _PlaylistWindowState extends State<PlaylistWindow> {
         ),
       ],
       trailing: [
+        if (isDesktop) shadeButton(widget.shaded, c.togglePlaylistShade),
         titleButton(
           SkinIconType.minimize,
           c.togglePlaylistWindow,

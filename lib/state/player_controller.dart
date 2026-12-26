@@ -13,6 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/track.dart';
 import '../services/output_devices.dart';
+import '../services/window_fit.dart';
 import '../skin.dart';
 import '../skin_loader.dart';
 import '../utils/aiff.dart';
@@ -237,6 +238,17 @@ class PlayerController extends ChangeNotifier with WidgetsBindingObserver {
   bool showEq = true;
   bool showPlaylist = true;
 
+  /// Desktop window zoom (1x–3x, half steps); persisted, ignored on Android.
+  double zoom = 1.0;
+
+  /// Whether the desktop window stays above other windows; persisted.
+  bool alwaysOnTop = false;
+
+  /// Windowshade state for each panel (collapsed to its title bar); persisted.
+  bool shadeMain = false;
+  bool shadeEq = false;
+  bool shadePlaylist = false;
+
   /// When true desktop builds register system-wide transport hotkeys.
   /// Persisted across launches.
   bool globalHotkeysEnabled = true;
@@ -436,6 +448,11 @@ class PlayerController extends ChangeNotifier with WidgetsBindingObserver {
     }
     showEq = _prefs.getBool('showEq') ?? true;
     showPlaylist = _prefs.getBool('showPlaylist') ?? true;
+    zoom = normalizeZoom(_prefs.getDouble('zoom') ?? 1.0);
+    alwaysOnTop = _prefs.getBool('alwaysOnTop') ?? false;
+    shadeMain = _prefs.getBool('shadeMain') ?? false;
+    shadeEq = _prefs.getBool('shadeEq') ?? false;
+    shadePlaylist = _prefs.getBool('shadePlaylist') ?? false;
     globalHotkeysEnabled = _prefs.getBool('globalHotkeysEnabled') ?? true;
     _loadSkinSelection();
     playlistName = _prefs.getString('playlistName') ?? 'PLAYLIST 001';
@@ -2086,6 +2103,52 @@ class PlayerController extends ChangeNotifier with WidgetsBindingObserver {
     ...bundledSkins,
     ?wszSkin,
   ];
+
+  /// Collapses or restores the main player window to its title bar.
+  void toggleMainShade() {
+    shadeMain = !shadeMain;
+    _prefs.setBool('shadeMain', shadeMain);
+    notifyListeners();
+  }
+
+  /// Collapses or restores the equalizer window to its title bar.
+  void toggleEqShade() {
+    shadeEq = !shadeEq;
+    _prefs.setBool('shadeEq', shadeEq);
+    notifyListeners();
+  }
+
+  /// Collapses or restores the playlist window to its title bar.
+  void togglePlaylistShade() {
+    shadePlaylist = !shadePlaylist;
+    _prefs.setBool('shadePlaylist', shadePlaylist);
+    notifyListeners();
+  }
+
+  /// Toggles whether the desktop window stays above other windows.
+  void toggleAlwaysOnTop() {
+    alwaysOnTop = !alwaysOnTop;
+    _prefs.setBool('alwaysOnTop', alwaysOnTop);
+    notifyListeners();
+  }
+
+  /// Sets the desktop zoom, snapped to half steps between 1x and 3x.
+  void setZoom(double value) {
+    final next = normalizeZoom(value);
+    if (next == zoom) return;
+    zoom = next;
+    _prefs.setDouble('zoom', zoom);
+    notifyListeners();
+  }
+
+  void zoomIn() => setZoom(zoom + kZoomStep);
+
+  void zoomOut() => setZoom(zoom - kZoomStep);
+
+  void resetZoom() => setZoom(kZoomMin);
+
+  /// Toggles between 100% and 200% (Winamp-style double size).
+  void toggleDoubleSize() => setZoom(zoom == 2.0 ? kZoomMin : 2.0);
 
   /// Restores all panels (Main Player, Equalizer and Playlist Editor).
   void setTheme(AppTheme t) {

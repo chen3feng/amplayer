@@ -86,7 +86,8 @@ class _AppShortcutsState extends State<AppShortcuts> {
           LogicalKeyboardKey.keyV,
           meta: true,
           shift: true,
-        ): () => c.stopWithFade(),
+        ): () =>
+            c.stopWithFade(),
         const SingleActivator(LogicalKeyboardKey.keyB): () => c.next(),
         const SingleActivator(LogicalKeyboardKey.keyT, control: true):
             c.toggleTimeDisplay,
@@ -107,6 +108,28 @@ class _AppShortcutsState extends State<AppShortcuts> {
             showJumpToTimeDialog(context, c),
         const SingleActivator(LogicalKeyboardKey.digit3, alt: true): () =>
             showFileInfoDialog(context, c),
+        const SingleActivator(LogicalKeyboardKey.equal, control: true):
+            c.zoomIn,
+        const SingleActivator(LogicalKeyboardKey.equal, meta: true): c.zoomIn,
+        const SingleActivator(LogicalKeyboardKey.numpadAdd, control: true):
+            c.zoomIn,
+        const SingleActivator(LogicalKeyboardKey.numpadAdd, meta: true):
+            c.zoomIn,
+        const SingleActivator(LogicalKeyboardKey.minus, control: true):
+            c.zoomOut,
+        const SingleActivator(LogicalKeyboardKey.minus, meta: true): c.zoomOut,
+        const SingleActivator(LogicalKeyboardKey.numpadSubtract, control: true):
+            c.zoomOut,
+        const SingleActivator(LogicalKeyboardKey.numpadSubtract, meta: true):
+            c.zoomOut,
+        const SingleActivator(LogicalKeyboardKey.digit0, control: true):
+            c.resetZoom,
+        const SingleActivator(LogicalKeyboardKey.digit0, meta: true):
+            c.resetZoom,
+        const SingleActivator(LogicalKeyboardKey.keyD, control: true):
+            c.toggleDoubleSize,
+        const SingleActivator(LogicalKeyboardKey.keyD, meta: true):
+            c.toggleDoubleSize,
         const SingleActivator(LogicalKeyboardKey.keyE, alt: true):
             c.toggleEqWindow,
         const SingleActivator(LogicalKeyboardKey.keyG, alt: true):
