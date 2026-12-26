@@ -71,11 +71,9 @@ TraySnapshot buildTraySnapshot(
   PlayerController c, {
   required bool windowVisible,
 }) {
-  final track = c.currentTrack;
+  final title = c.nowPlayingTitle;
   final hasPlaylist = c.playlist.isNotEmpty;
-  final tooltip = track == null
-      ? 'amplayer'
-      : 'amplayer — ${track.displayTitle}';
+  final tooltip = title == null ? 'amplayer' : 'amplayer — $title';
   return TraySnapshot(
     tooltip: tooltip,
     items: [

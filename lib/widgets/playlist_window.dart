@@ -478,7 +478,7 @@ class _PlaylistWindowState extends State<PlaylistWindow> {
               ),
               const SizedBox(width: 10),
               Text(
-                fmtDuration(t.duration),
+                t.isStream ? 'STREAM' : fmtDuration(t.duration),
                 style: TextStyle(
                   fontFamily: 'BarlowSemiCondensed',
                   fontSize: 17,
@@ -701,6 +701,7 @@ class _PlaylistWindowState extends State<PlaylistWindow> {
               const PopupMenuDivider(height: 8),
               skinMenuItem('add', 'Add files...'),
               skinMenuItem('addDir', 'Add dir...'),
+              skinMenuItem('openUrl', 'Open URL...'),
               skinMenuItem('import', 'Import M3U / PLS...'),
               skinMenuItem('exportM3u', 'Export M3U...'),
               skinMenuItem('exportPls', 'Export PLS...'),
@@ -732,6 +733,9 @@ class _PlaylistWindowState extends State<PlaylistWindow> {
                   break;
                 case 'addDir':
                   await openFolderToPlaylist(context, c);
+                  break;
+                case 'openUrl':
+                  await showOpenUrlDialog(context, c);
                   break;
                 case 'import':
                   await importPlaylistFile(c);

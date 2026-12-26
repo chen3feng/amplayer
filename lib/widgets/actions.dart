@@ -15,6 +15,7 @@ import '../utils/file_info.dart';
 import '../utils/format.dart';
 import '../utils/history_store.dart';
 import '../utils/playlist_io.dart';
+import '../utils/stream_url.dart';
 import '../utils/text_encoding.dart';
 import 'skin_icons.dart';
 import 'skin_widgets.dart';
@@ -78,7 +79,7 @@ Future<void> importPlaylistFile(PlayerController c) async {
     );
     final existing = [
       for (final e in entries)
-        if (File(e.path).existsSync()) e,
+        if (isPlaylistEntryAvailable(e)) e,
     ];
     if (existing.isNotEmpty) c.addEntries(existing);
   } catch (e) {
@@ -106,7 +107,7 @@ Future<void> openPlaylistFile(BuildContext context, PlayerController c) async {
     );
     final existing = [
       for (final e in entries)
-        if (File(e.path).existsSync()) e,
+        if (isPlaylistEntryAvailable(e)) e,
     ];
     if (existing.isEmpty) return;
     if (!context.mounted) return;
@@ -1638,6 +1639,161 @@ class _JumpToTrackDialogState extends State<_JumpToTrackDialog> {
   }
 }
 
+/// "Open URL" dialog (`Ctrl+L`): plays an HTTP(S) internet radio stream.
+Future<void> showOpenUrlDialog(BuildContext context, PlayerController c) {
+  return showDialog<void>(
+    context: context,
+    barrierColor: const Color(0xAA000000),
+    builder: (ctx) => _OpenUrlDialog(c: c),
+  );
+}
+
+class _OpenUrlDialog extends StatefulWidget {
+  final PlayerController c;
+
+  const _OpenUrlDialog({required this.c});
+
+  @override
+  State<_OpenUrlDialog> createState() => _OpenUrlDialogState();
+}
+
+class _OpenUrlDialogState extends State<_OpenUrlDialog> {
+  final TextEditingController _urlCtrl = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _urlCtrl.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final validation = validateStreamUrl(_urlCtrl.text);
+    if (!validation.isValid) {
+      setState(() => _error = validation.error ?? 'Invalid URL');
+      return;
+    }
+    Navigator.of(context).pop();
+    widget.c.openStreamUrl(validation.url!);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      insetPadding: const EdgeInsets.all(20),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 460),
+        child: WinampWindow(
+          title: 'OPEN STREAM URL',
+          showGrip: true,
+          leading: [
+            Padding(
+              padding: const EdgeInsets.only(right: 2),
+              child: SkinButton(
+                width: 26,
+                height: 26,
+                child: const SkinIcon(SkinIconType.window, size: 14),
+              ),
+            ),
+          ],
+          trailing: [
+            titleButton(
+              SkinIconType.close,
+              () => Navigator.of(context).pop(),
+              tooltip: 'Close',
+            ),
+          ],
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Play an internet radio stream (MP3 / OGG / Opus / FLAC)',
+                  style: SkinText.white(15),
+                ),
+                const SizedBox(height: 8),
+                Container(
+                  height: 30,
+                  decoration: insetDecoration(color: Skin.insetFill),
+                  alignment: Alignment.centerLeft,
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: TextField(
+                    controller: _urlCtrl,
+                    autofocus: true,
+                    keyboardType: TextInputType.url,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    textInputAction: TextInputAction.go,
+                    onChanged: (_) {
+                      if (_error != null) setState(() => _error = null);
+                    },
+                    onSubmitted: (_) => _submit(),
+                    style: TextStyle(
+                      fontFamily: 'BarlowSemiCondensed',
+                      fontSize: 16,
+                      fontWeight: FontWeight.w500,
+                      color: Skin.textLight,
+                      height: 1.1,
+                    ),
+                    cursorColor: Skin.textLight,
+                    cursorWidth: 1.5,
+                    decoration: InputDecoration(
+                      isCollapsed: true,
+                      border: InputBorder.none,
+                      hintText: 'https://example.com/stream.mp3',
+                      hintStyle: TextStyle(
+                        fontFamily: 'BarlowSemiCondensed',
+                        fontSize: 15,
+                        color: Skin.hintColor,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                SizedBox(
+                  height: 18,
+                  child: Text(
+                    _error ?? '',
+                    style: TextStyle(
+                      fontFamily: 'BarlowSemiCondensed',
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: Skin.red,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    SkinButton(
+                      width: 80,
+                      height: 30,
+                      onTap: () => Navigator.of(context).pop(),
+                      child: Text('Cancel', style: SkinText.button(14)),
+                    ),
+                    const SizedBox(width: 6),
+                    SkinButton(
+                      width: 80,
+                      height: 30,
+                      onTap: _submit,
+                      child: Text('Play', style: SkinText.button(14)),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// "Jump to time" dialog (`Ctrl+J`): seeks the current track to a position
 /// entered as `mm:ss` or plain seconds.
 Future<void> showJumpToTimeDialog(BuildContext context, PlayerController c) {
@@ -2139,6 +2295,7 @@ const List<(String, String)> _shortcutHelp = [
   ('Ctrl/Cmd+Numpad 0', 'Add directory'),
   ('L', 'Open files and play'),
   ('Shift+L', 'Open folder'),
+  ('Ctrl/Cmd+L', 'Open stream URL'),
   ('J', 'Jump to track'),
   ('Ctrl/Cmd+J', 'Jump to time'),
   ('Ctrl/Cmd+T', 'Toggle elapsed / remaining time'),

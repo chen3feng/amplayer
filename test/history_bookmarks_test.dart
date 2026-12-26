@@ -435,6 +435,8 @@ void main() {
       expect(find.text('Bookmarks...'), findsOneWidget);
       expect(find.text('Bookmark current track'), findsOneWidget);
 
+      await tester.ensureVisible(find.text('Bookmarks...'));
+      await tester.pump();
       await tester.tap(find.text('Bookmarks...'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
