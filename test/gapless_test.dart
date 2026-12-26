@@ -12,6 +12,7 @@ import 'package:amplayer/state/player_controller.dart';
 import 'package:amplayer/utils/gapless.dart';
 import 'package:amplayer/utils/metadata.dart';
 import 'package:amplayer/utils/playlist_io.dart';
+import 'package:amplayer/utils/replaygain.dart';
 import 'package:amplayer/widgets/main_window.dart';
 
 Future<PlayerController> _testController() async {
@@ -857,6 +858,39 @@ void main() {
       expect(c.currentTrack!.id, 'b');
       expect(c.playing, isTrue);
       expect(c.hasPendingGapless, isFalse);
+    });
+
+    test('ReplayGain gain follows the gapless hand-off target', () async {
+      final c = await _testController();
+      addTearDown(c.dispose);
+      c.setVolume(0.8);
+      c.setReplayGainMode(ReplayGainMode.track);
+      c.playlist.addAll([
+        Track(
+          id: 'a',
+          title: 'Alpha',
+          artist: 'Artist',
+          path: '/music/a.mp3',
+          duration: const Duration(minutes: 4),
+          replayGainTrackDb: -6,
+        ),
+        Track(
+          id: 'b',
+          title: 'Beta',
+          artist: 'Artist',
+          path: '/music/b.mp3',
+          duration: const Duration(minutes: 4),
+          replayGainTrackDb: -12,
+        ),
+      ]);
+      await c.playIndex(0);
+      c.debugArmPendingNextForTest();
+      expect(c.engineGain, closeTo(0.8 * 0.501187, 1e-5));
+
+      await c.handleTrackCompleteForTest();
+      expect(c.currentTrack!.id, 'b');
+      expect(c.engineGain, closeTo(0.8 * 0.2511886, 1e-5));
+      expect(c.volume, closeTo(0.8, 1e-9));
     });
 
     test('completion still honors stopAfterCurrent and repeat one', () async {

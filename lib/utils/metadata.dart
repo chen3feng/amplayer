@@ -8,6 +8,7 @@ import 'package:audio_metadata_reader/audio_metadata_reader.dart';
 
 import '../models/track.dart';
 import 'gapless.dart';
+import 'replaygain.dart';
 import 'text_encoding.dart';
 
 /// Reads tags, stream properties and duration for [path] off the UI isolate.
@@ -105,6 +106,14 @@ TrackMetadata? _probeSync(String path) {
     }
   }
 
+  final containerGain = _readContainerReplayGain(file);
+  final replayGain = ReplayGainTags(
+    trackGainDb: raw.trackGainDb ?? containerGain.trackGainDb,
+    trackPeak: raw.trackPeak ?? containerGain.trackPeak,
+    albumGainDb: raw.albumGainDb ?? containerGain.albumGainDb,
+    albumPeak: raw.albumPeak ?? containerGain.albumPeak,
+  );
+
   final meta = TrackMetadata(
     title: title,
     artist: artist,
@@ -117,6 +126,10 @@ TrackMetadata? _probeSync(String path) {
     bitDepth: bitDepth,
     duration: duration,
     gapless: gapless,
+    replayGainTrackDb: replayGain.trackGainDb,
+    replayGainTrackPeak: replayGain.trackPeak,
+    replayGainAlbumDb: replayGain.albumGainDb,
+    replayGainAlbumPeak: replayGain.albumPeak,
   );
   return meta.isEmpty ? null : meta;
 }
@@ -131,6 +144,10 @@ class _RawId3 {
   String? title;
   String? artist;
   String? album;
+  double? trackGainDb;
+  double? trackPeak;
+  double? albumGainDb;
+  double? albumPeak;
 }
 
 /// Reads ID3v2 / ID3v1 text frames directly so legacy encodings (GBK, Big5,
@@ -282,6 +299,12 @@ void _parseId3v2(Uint8List body, int version, int flags, _RawId3 tags) {
       }
     }
 
+    if (id == 'TXXX' || id == 'TXX') {
+      final kv = _parseId3Txxx(payload);
+      if (kv != null) _applyReplayGainText(kv.$1, kv.$2, tags);
+      offset = payloadEnd;
+      continue;
+    }
     final text = _decodeId3Text(payload);
     if (text != null && text.isNotEmpty) {
       switch (id) {
@@ -301,6 +324,291 @@ void _parseId3v2(Uint8List body, int version, int flags, _RawId3 tags) {
     }
     offset = payloadEnd;
   }
+}
+
+void _applyReplayGainText(String description, String value, _RawId3 tags) {
+  switch (description.trim().toUpperCase()) {
+    case 'REPLAYGAIN_TRACK_GAIN':
+      tags.trackGainDb ??= parseReplayGainGain(value);
+      break;
+    case 'REPLAYGAIN_TRACK_PEAK':
+      tags.trackPeak ??= parseReplayGainPeak(value);
+      break;
+    case 'REPLAYGAIN_ALBUM_GAIN':
+      tags.albumGainDb ??= parseReplayGainGain(value);
+      break;
+    case 'REPLAYGAIN_ALBUM_PEAK':
+      tags.albumPeak ??= parseReplayGainPeak(value);
+      break;
+  }
+}
+
+/// Splits a TXXX frame payload into (description, value), honouring the text
+/// encoding byte of ID3v2.2/2.3/2.4.
+(String, String)? _parseId3Txxx(Uint8List payload) {
+  if (payload.length < 2) return null;
+  final encoding = payload[0];
+  final data = payload.sublist(1);
+  final String description;
+  final String value;
+  switch (encoding) {
+    case 1:
+    case 2:
+      final sep = _findUtf16Nul(data);
+      if (sep < 0) return null;
+      final descBytes = data.sublist(0, sep);
+      final withBom = encoding == 1;
+      final descBe = withBom && _hasUtf16BeBom(descBytes);
+      description = _decodeUtf16Tag(
+        descBytes,
+        withBom: withBom,
+        bigEndian: !withBom,
+      );
+      if (sep + 2 >= data.length) return null;
+      value = _decodeUtf16Tag(
+        data.sublist(sep + 2),
+        withBom: withBom,
+        bigEndian: !withBom,
+        noBomBigEndian: withBom ? descBe : null,
+      );
+    default:
+      final sep = data.indexOf(0);
+      if (sep < 0 || sep + 1 >= data.length) return null;
+      description = _decodeTxxxText(encoding, data.sublist(0, sep));
+      value = _decodeTxxxText(encoding, data.sublist(sep + 1));
+  }
+  final d = description.replaceAll('\u0000', '').trim();
+  final v = value.replaceAll('\u0000', '').trim();
+  if (d.isEmpty || v.isEmpty) return null;
+  return (d, v);
+}
+
+String _decodeTxxxText(int encoding, Uint8List bytes) {
+  final nul = bytes.indexOf(0);
+  final slice = nul >= 0 ? bytes.sublist(0, nul) : bytes;
+  if (encoding == 3) return utf8.decode(slice, allowMalformed: true);
+  return decodeLegacyBytes(slice);
+}
+
+int _findUtf16Nul(Uint8List data) {
+  for (var i = 0; i + 1 < data.length; i += 2) {
+    if (data[i] == 0 && data[i + 1] == 0) return i;
+  }
+  return -1;
+}
+
+bool _hasUtf16BeBom(Uint8List data) =>
+    data.length >= 2 && data[0] == 0xFE && data[1] == 0xFF;
+
+/// Parses ReplayGain TXXX frames from an ID3v2 tag body (excluding the header).
+///
+/// [version] is the ID3v2 major version (2, 3 or 4); [flags] the header flags.
+ReplayGainTags parseReplayGainId3v2(
+  Uint8List body,
+  int version, {
+  int flags = 0,
+}) {
+  final raw = _RawId3();
+  _parseId3v2(body, version, flags, raw);
+  return ReplayGainTags(
+    trackGainDb: raw.trackGainDb,
+    trackPeak: raw.trackPeak,
+    albumGainDb: raw.albumGainDb,
+    albumPeak: raw.albumPeak,
+  );
+}
+
+/// Parses the ReplayGain fields from a Vorbis comment structure starting at
+/// [offset] (vendor length, vendor string, comment count, `KEY=value` list).
+///
+/// Out-of-bounds lengths stop parsing safely. Returns empty tags when no
+/// ReplayGain comments are present or the data is malformed.
+ReplayGainTags parseReplayGainVorbisComments(Uint8List data, {int offset = 0}) {
+  double? trackGainDb;
+  double? trackPeak;
+  double? albumGainDb;
+  double? albumPeak;
+  var o = offset;
+  if (o < 0 || o + 4 > data.length) return const ReplayGainTags();
+  final vendorLen = _u32le(data, o);
+  o += 4;
+  if (vendorLen < 0 || o + vendorLen > data.length) {
+    return const ReplayGainTags();
+  }
+  o += vendorLen;
+  if (o + 4 > data.length) return const ReplayGainTags();
+  final count = _u32le(data, o);
+  o += 4;
+
+  var remaining = count;
+  while (remaining > 0 && o + 4 <= data.length) {
+    remaining--;
+    final len = _u32le(data, o);
+    o += 4;
+    if (len < 0 || o + len > data.length) break;
+    final raw = utf8.decode(data.sublist(o, o + len), allowMalformed: true);
+    o += len;
+    final eq = raw.indexOf('=');
+    if (eq <= 0) continue;
+    final key = raw.substring(0, eq).trim().toUpperCase();
+    final value = raw.substring(eq + 1);
+    switch (key) {
+      case 'REPLAYGAIN_TRACK_GAIN':
+        trackGainDb ??= parseReplayGainGain(value);
+        break;
+      case 'REPLAYGAIN_TRACK_PEAK':
+        trackPeak ??= parseReplayGainPeak(value);
+        break;
+      case 'REPLAYGAIN_ALBUM_GAIN':
+        albumGainDb ??= parseReplayGainGain(value);
+        break;
+      case 'REPLAYGAIN_ALBUM_PEAK':
+        albumPeak ??= parseReplayGainPeak(value);
+        break;
+    }
+  }
+  if (trackGainDb == null &&
+      trackPeak == null &&
+      albumGainDb == null &&
+      albumPeak == null) {
+    return const ReplayGainTags();
+  }
+  return ReplayGainTags(
+    trackGainDb: trackGainDb,
+    trackPeak: trackPeak,
+    albumGainDb: albumGainDb,
+    albumPeak: albumPeak,
+  );
+}
+
+/// Reads ReplayGain tags from FLAC VORBIS_COMMENT blocks or Ogg Vorbis/Opus
+/// comment headers. Returns empty tags for other containers or on any error.
+ReplayGainTags _readContainerReplayGain(File file) {
+  RandomAccessFile? raf;
+  try {
+    raf = file.openSync();
+    final head = raf.readSync(10);
+    if (head.length < 4) return const ReplayGainTags();
+    var skip = 0;
+    if (head.length >= 10 &&
+        head[0] == 0x49 &&
+        head[1] == 0x44 &&
+        head[2] == 0x33) {
+      final size = _syncSafe(head, 6);
+      skip = 10 + size + (((head[5] & 0x10) != 0) ? 10 : 0);
+    }
+    raf.setPositionSync(skip);
+    final magic = raf.readSync(4);
+    if (magic.length < 4) return const ReplayGainTags();
+    final isFlac =
+        magic[0] == 0x66 &&
+        magic[1] == 0x4C &&
+        magic[2] == 0x61 &&
+        magic[3] == 0x43; // fLaC
+    final isOgg =
+        magic[0] == 0x4F &&
+        magic[1] == 0x67 &&
+        magic[2] == 0x67 &&
+        magic[3] == 0x53; // OggS
+    if (!isFlac && !isOgg) return const ReplayGainTags();
+    raf.setPositionSync(skip);
+    final data = raf.readSync(8 * 1024 * 1024);
+    if (isFlac) return _parseFlacReplayGain(data, 4);
+    return _parseOggReplayGain(data);
+  } catch (_) {
+    return const ReplayGainTags();
+  } finally {
+    try {
+      raf?.closeSync();
+    } catch (_) {}
+  }
+}
+
+ReplayGainTags _parseFlacReplayGain(Uint8List data, int offset) {
+  var o = offset;
+  while (o + 4 <= data.length) {
+    final b0 = data[o];
+    final isLast = (b0 & 0x80) != 0;
+    final type = b0 & 0x7F;
+    final len = (data[o + 1] << 16) | (data[o + 2] << 8) | data[o + 3];
+    final start = o + 4;
+    final end = start + len;
+    if (end > data.length) break;
+    if (type == 4) {
+      final tags = parseReplayGainVorbisComments(
+        Uint8List.sublistView(data, start, end),
+      );
+      if (!tags.isEmpty) return tags;
+    }
+    if (isLast) break;
+    o = end;
+  }
+  return const ReplayGainTags();
+}
+
+ReplayGainTags _parseOggReplayGain(Uint8List data) {
+  var o = 0;
+  final packet = <int>[];
+  while (o + 27 <= data.length) {
+    if (data[o] != 0x4F ||
+        data[o + 1] != 0x67 ||
+        data[o + 2] != 0x67 ||
+        data[o + 3] != 0x53) {
+      break;
+    }
+    final segmentCount = data[o + 26];
+    final tableStart = o + 27;
+    if (tableStart + segmentCount > data.length) break;
+    var payloadSize = 0;
+    for (var i = 0; i < segmentCount; i++) {
+      payloadSize += data[tableStart + i];
+    }
+    var p = tableStart + segmentCount;
+    if (p + payloadSize > data.length) break;
+    for (var i = 0; i < segmentCount; i++) {
+      final len = data[tableStart + i];
+      for (var j = 0; j < len; j++) {
+        packet.add(data[p + j]);
+      }
+      p += len;
+      if (len < 255) {
+        final tags = _parseOggCommentPacket(packet);
+        if (tags != null) return tags;
+        packet.clear();
+      }
+    }
+    o = p;
+  }
+  return const ReplayGainTags();
+}
+
+ReplayGainTags? _parseOggCommentPacket(List<int> packet) {
+  // Vorbis comment header starts with 0x03 "vorbis"; Opus with "OpusTags".
+  var offset = -1;
+  if (packet.length >= 7 &&
+      packet[0] == 0x03 &&
+      packet[1] == 0x76 &&
+      packet[2] == 0x6F &&
+      packet[3] == 0x72 &&
+      packet[4] == 0x62 &&
+      packet[5] == 0x69 &&
+      packet[6] == 0x73) {
+    offset = 7;
+  } else if (packet.length >= 8 &&
+      packet[0] == 0x4F &&
+      packet[1] == 0x70 &&
+      packet[2] == 0x75 &&
+      packet[3] == 0x73 &&
+      packet[4] == 0x54 &&
+      packet[5] == 0x61 &&
+      packet[6] == 0x67 &&
+      packet[7] == 0x73) {
+    offset = 8;
+  }
+  if (offset < 0) return null;
+  return parseReplayGainVorbisComments(
+    Uint8List.fromList(packet.sublist(offset)),
+  );
 }
 
 String? _decodeId3Text(Uint8List payload) {
@@ -338,6 +646,7 @@ String _decodeUtf16Tag(
   Uint8List data, {
   required bool withBom,
   bool bigEndian = false,
+  bool? noBomBigEndian,
 }) {
   var start = 0;
   var be = bigEndian;
@@ -348,8 +657,11 @@ String _decodeUtf16Tag(
     } else if (data[0] == 0xFE && data[1] == 0xFF) {
       start = 2;
       be = true;
+    } else if (noBomBigEndian != null) {
+      be = noBomBigEndian;
     }
   }
+  if (start == 0 && noBomBigEndian != null) be = noBomBigEndian;
   final units = <int>[];
   for (var i = start; i + 1 < data.length; i += 2) {
     final u = be

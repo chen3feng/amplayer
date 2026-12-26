@@ -17,6 +17,7 @@ import '../utils/gapless.dart';
 import '../utils/history_store.dart';
 import '../utils/metadata.dart';
 import '../utils/playlist_io.dart';
+import '../utils/replaygain.dart';
 import 'spectrum_data.dart';
 
 enum LoopMode { off, all, one }
@@ -177,6 +178,9 @@ class PlayerController extends ChangeNotifier {
   /// When true successive tracks are preloaded and scheduled sample-accurately
   /// on the engine clock, and MP3 encoder delay/padding is trimmed.
   bool gapless = true;
+
+  /// ReplayGain loudness compensation mode; persisted across launches.
+  ReplayGainMode replayGainMode = ReplayGainMode.off;
 
   /// When true the main timer shows the remaining time instead of elapsed.
   bool timeRemaining = false;
@@ -344,6 +348,11 @@ class PlayerController extends ChangeNotifier {
           0,
           LoopMode.values.length - 1,
         )];
+    final rgName = _prefs.getString('replayGainMode');
+    replayGainMode = ReplayGainMode.values.firstWhere(
+      (m) => m.name == rgName,
+      orElse: () => ReplayGainMode.off,
+    );
     timeRemaining = _prefs.getBool('timeRemaining') ?? false;
     eqEnabled = _prefs.getBool('eqEnabled') ?? true;
     eqAuto = _prefs.getBool('eqAuto') ?? false;
@@ -459,15 +468,30 @@ class PlayerController extends ChangeNotifier {
   /// Pushes volume + preamp gain to the mixer.
   void _applyVolume() {
     if (!_engineReady) return;
-    final preampGain = pow(10, preamp / 20).toDouble();
-    final g = muted
-        ? 0.0
-        : (volume * preampGain * _fadeGain).clamp(0.0, 1.0).toDouble();
     try {
-      _soloud.setGlobalVolume(g);
+      _soloud.setGlobalVolume(engineGain);
     } catch (e) {
       debugPrint('Volume error: $e');
     }
+  }
+
+  /// Global engine volume: [volume] times preamp, fadeout ramp and the
+  /// current track's ReplayGain multiplier, capped at 1.0.
+  ///
+  /// Exposed for tests; none of these multipliers change the persisted/displayed
+  /// [volume].
+  @visibleForTesting
+  double get engineGain {
+    final preampGain = pow(10, preamp / 20).toDouble();
+    final replayGain = replayGainMultiplierForTrack(
+      currentTrack,
+      replayGainMode,
+    );
+    return muted
+        ? 0.0
+        : (volume * preampGain * _fadeGain * replayGain)
+              .clamp(0.0, 1.0)
+              .toDouble();
   }
 
   /// Applies left/right balance to the active voice and any scheduled
@@ -1182,6 +1206,7 @@ class PlayerController extends ChangeNotifier {
     duration = p.contentDuration;
     final track = p.track;
     if (track.duration != duration) track.duration = duration;
+    _applyVolume();
     _applyBalance();
     oldSub?.cancel();
     if (oldSource != null && oldSource.soundHash != source.soundHash) {
@@ -1471,6 +1496,7 @@ class PlayerController extends ChangeNotifier {
       playing = true;
       _scheduleCurrentTrimStop();
       _startPosTimer();
+      _applyVolume();
       unawaited(_armGapless());
     } catch (_) {
       await playIndex(currentIndex);
@@ -1716,6 +1742,15 @@ class PlayerController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Selects the ReplayGain loudness compensation mode and persists it.
+  void setReplayGainMode(ReplayGainMode mode) {
+    if (replayGainMode == mode) return;
+    replayGainMode = mode;
+    _prefs.setString('replayGainMode', mode.name);
+    _applyVolume();
+    notifyListeners();
+  }
+
   /// Toggles stopping playback after the current track finishes.
   void toggleStopAfterCurrent() {
     stopAfterCurrent = !stopAfterCurrent;
@@ -1864,6 +1899,8 @@ class PlayerController extends ChangeNotifier {
           if (meta.duration != null && meta.duration! > duration) {
             duration = meta.duration!;
           }
+          // ReplayGain tags arrive with the probe; refresh the engine gain.
+          _applyVolume();
         }
         changed = true;
       }

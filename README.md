@@ -37,8 +37,9 @@ Each release ships packages for every platform:
   faders/knobs and blue playlist selection; **Bento**: dark graphite panels,
   silver buttons, white display and blue accents; **Modern**: silver panels,
   blue LCD, orange accents and rounded modern controls. Each theme pairs a
-  palette with its own surface style. The corner logo is a faceted gold mark
-  inspired by the Flutter app icon. Pick a theme from the main menu (W → Theme);
+  palette with its own surface style. The corner logo is a miniature of the
+  app icon: a gold badge holding a dark vinyl record with a gold play triangle.
+  Pick a theme from the main menu (W → Theme);
   the choice is persisted. The main window title bar is branded **AMPLAYER**.
 - **Main Player**
   - Seven-segment elapsed-time display
@@ -195,3 +196,8 @@ assets/
   debug key otherwise.
 - `path_provider_foundation` is pinned to 2.5.1 via `dependency_overrides` to avoid
   the `objective_c` native-asset hook, which fails on some Flutter toolchains.
+- Linux bundles include hicolor theme icons (`data/icons/hicolor`) and an
+  `amplayer.desktop` entry. The GTK runner also loads the icon directly for
+  X11 window managers; to pin AmPlayer in a desktop launcher, copy
+  `amplayer.desktop` to `~/.local/share/applications/` and the icons to
+  `~/.local/share/icons/hicolor/` (with `amplayer` on `PATH`).

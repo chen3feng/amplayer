@@ -16,6 +16,10 @@ class TrackMetadata {
   final int? bitDepth;
   final Duration? duration;
   final GaplessInfo? gapless;
+  final double? replayGainTrackDb;
+  final double? replayGainTrackPeak;
+  final double? replayGainAlbumDb;
+  final double? replayGainAlbumPeak;
 
   const TrackMetadata({
     this.title,
@@ -29,6 +33,10 @@ class TrackMetadata {
     this.bitDepth,
     this.duration,
     this.gapless,
+    this.replayGainTrackDb,
+    this.replayGainTrackPeak,
+    this.replayGainAlbumDb,
+    this.replayGainAlbumPeak,
   });
 
   bool get isEmpty =>
@@ -42,7 +50,11 @@ class TrackMetadata {
       channels == null &&
       bitDepth == null &&
       duration == null &&
-      gapless == null;
+      gapless == null &&
+      replayGainTrackDb == null &&
+      replayGainTrackPeak == null &&
+      replayGainAlbumDb == null &&
+      replayGainAlbumPeak == null;
 }
 
 /// A single entry in the playlist.
@@ -61,6 +73,10 @@ class Track {
   int? sampleRate; // Hz
   int? channels;
   int? bitDepth;
+  double? replayGainTrackDb;
+  double? replayGainTrackPeak;
+  double? replayGainAlbumDb;
+  double? replayGainAlbumPeak;
 
   /// Encoder delay/padding metadata used to trim MP3 padding and align
   /// gapless track transitions.
@@ -81,6 +97,10 @@ class Track {
     this.channels,
     this.bitDepth,
     this.gapless,
+    this.replayGainTrackDb,
+    this.replayGainTrackPeak,
+    this.replayGainAlbumDb,
+    this.replayGainAlbumPeak,
   });
 
   String get displayTitle {
@@ -105,6 +125,22 @@ class Track {
     if (m.bitDepth != null && m.bitDepth! > 0) bitDepth = m.bitDepth;
     if (m.gapless != null) gapless = m.gapless;
     if (m.duration != null && m.duration! > Duration.zero) duration = m.duration;
+    final trackGain = m.replayGainTrackDb;
+    if (trackGain != null && trackGain.isFinite) {
+      replayGainTrackDb = trackGain;
+    }
+    final trackPeak = m.replayGainTrackPeak;
+    if (trackPeak != null && trackPeak.isFinite && trackPeak > 0) {
+      replayGainTrackPeak = trackPeak;
+    }
+    final albumGain = m.replayGainAlbumDb;
+    if (albumGain != null && albumGain.isFinite) {
+      replayGainAlbumDb = albumGain;
+    }
+    final albumPeak = m.replayGainAlbumPeak;
+    if (albumPeak != null && albumPeak.isFinite && albumPeak > 0) {
+      replayGainAlbumPeak = albumPeak;
+    }
   }
 
   Map<String, dynamic> toJson() => {
@@ -122,6 +158,12 @@ class Track {
         if (channels != null) 'channels': channels,
         if (bitDepth != null) 'bitDepth': bitDepth,
         if (gapless != null) 'gapless': gapless!.toJson(),
+        if (replayGainTrackDb != null) 'replayGainTrackDb': replayGainTrackDb,
+        if (replayGainTrackPeak != null)
+          'replayGainTrackPeak': replayGainTrackPeak,
+        if (replayGainAlbumDb != null) 'replayGainAlbumDb': replayGainAlbumDb,
+        if (replayGainAlbumPeak != null)
+          'replayGainAlbumPeak': replayGainAlbumPeak,
       };
 
   factory Track.fromJson(Map<String, dynamic> json) {
@@ -143,6 +185,10 @@ class Track {
       channels: json['channels'] as int?,
       bitDepth: json['bitDepth'] as int?,
       gapless: GaplessInfo.fromJson(json['gapless']),
+      replayGainTrackDb: (json['replayGainTrackDb'] as num?)?.toDouble(),
+      replayGainTrackPeak: (json['replayGainTrackPeak'] as num?)?.toDouble(),
+      replayGainAlbumDb: (json['replayGainAlbumDb'] as num?)?.toDouble(),
+      replayGainAlbumPeak: (json['replayGainAlbumPeak'] as num?)?.toDouble(),
     );
   }
 
