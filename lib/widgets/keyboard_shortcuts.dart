@@ -86,6 +86,12 @@ class _AppShortcutsState extends State<AppShortcuts> {
             openFolderToPlaylist(context, c),
         const SingleActivator(LogicalKeyboardKey.keyJ): () =>
             showJumpToTrackDialog(context, c),
+        const SingleActivator(LogicalKeyboardKey.keyE, alt: true):
+            c.toggleEqWindow,
+        const SingleActivator(LogicalKeyboardKey.keyG, alt: true):
+            c.togglePlaylistWindow,
+        const SingleActivator(LogicalKeyboardKey.keyL, alt: true):
+            c.showAllPanels,
         const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
             c.seek(c.position - const Duration(seconds: 5)),
         const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
