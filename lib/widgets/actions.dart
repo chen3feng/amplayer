@@ -70,22 +70,69 @@ Future<void> importPlaylistFile(PlayerController c) async {
     final path = f.path;
     if (path == null || path.isEmpty) return;
     final content = decodeLegacyBytes(await File(path).readAsBytes());
-    final paths = parsePlaylistContent(
+    final entries = parsePlaylistEntries(
       content,
       baseDir: p.dirname(path),
       fileName: f.name,
     );
     final existing = [
-      for (final e in paths)
-        if (File(e).existsSync()) e,
+      for (final e in entries)
+        if (File(e.path).existsSync()) e,
     ];
-    if (existing.isNotEmpty) c.addFiles(existing);
+    if (existing.isNotEmpty) c.addEntries(existing);
   } catch (e) {
     debugPrint('Import playlist error: $e');
   }
 }
 
+/// Opens a playlist file (M3U / PLS), replacing the current playlist after
+/// confirmation when it is not empty.
+Future<void> openPlaylistFile(BuildContext context, PlayerController c) async {
+  try {
+    final files = await FilePicker.pickFiles(
+      dialogTitle: 'Open playlist (M3U / PLS)',
+      type: FileType.any,
+    );
+    if (files.isEmpty) return;
+    final f = files.first;
+    final path = f.path;
+    if (path == null || path.isEmpty) return;
+    final content = decodeLegacyBytes(await File(path).readAsBytes());
+    final entries = parsePlaylistEntries(
+      content,
+      baseDir: p.dirname(path),
+      fileName: f.name,
+    );
+    final existing = [
+      for (final e in entries)
+        if (File(e.path).existsSync()) e,
+    ];
+    if (existing.isEmpty) return;
+    if (!context.mounted) return;
+    if (c.playlist.isNotEmpty) {
+      final ok = await showSkinConfirmDialog(
+        context,
+        title: 'OPEN PLAYLIST',
+        message:
+            'Replace the current playlist (${c.playlist.length} '
+            '${c.playlist.length == 1 ? 'track' : 'tracks'}) with '
+            '${existing.length} '
+            '${existing.length == 1 ? 'track' : 'tracks'}?',
+        confirmLabel: 'Replace',
+      );
+      if (!ok) return;
+    }
+    c.clearPlaylist();
+    c.addEntries(existing);
+  } catch (e) {
+    debugPrint('Open playlist error: $e');
+  }
+}
+
 /// Saves the current playlist as an extended M3U (or PLS) file.
+///
+/// Entries on the same drive / root as the chosen file are written relative
+/// to it; others stay absolute.
 Future<void> exportPlaylistFile(PlayerController c, {bool pls = false}) async {
   try {
     if (c.playlist.isEmpty) return;
@@ -96,15 +143,178 @@ Future<void> exportPlaylistFile(PlayerController c, {bool pls = false}) async {
         .replaceAll(RegExp(r'^_+|_+$'), '');
     final fileName =
         '${base.isEmpty ? 'playlist' : base}.${pls ? 'pls' : 'm3u'}';
-    await FilePicker.saveFile(
+    final uri = await FilePicker.saveFile(
       dialogTitle: 'Export playlist',
       fileName: fileName,
       bytes: Uint8List.fromList(utf8.encode(content)),
       mimeType: pls ? 'audio/x-scpls' : 'audio/x-mpegurl',
     );
+    if (uri == null || uri.scheme != 'file') return;
+    // Rewrite the saved file with paths relative to its directory. The first
+    // write is required because the destination is only known after the save
+    // dialog closes.
+    final savedPath = uri.toFilePath();
+    final relativeContent = pls
+        ? buildPls(c.playlist, baseDir: p.dirname(savedPath))
+        : buildM3u(c.playlist, baseDir: p.dirname(savedPath));
+    try {
+      await File(savedPath).writeAsString(relativeContent);
+    } catch (e) {
+      debugPrint('Relative playlist rewrite error: $e');
+    }
   } catch (e) {
     debugPrint('Export playlist error: $e');
   }
+}
+
+/// Skin-styled confirmation dialog. Returns true when the confirm button (or
+/// the only button when [cancelLabel] is null) is chosen.
+Future<bool> showSkinConfirmDialog(
+  BuildContext context, {
+  required String title,
+  required String message,
+  String confirmLabel = 'OK',
+  String? cancelLabel = 'Cancel',
+}) async {
+  final result = await showDialog<bool>(
+    context: context,
+    barrierColor: const Color(0xAA000000),
+    builder: (ctx) => Dialog(
+      backgroundColor: Colors.transparent,
+      insetPadding: const EdgeInsets.all(20),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: WinampWindow(
+          title: title,
+          leading: [
+            Padding(
+              padding: const EdgeInsets.only(right: 2),
+              child: SkinButton(
+                width: 26,
+                height: 26,
+                child: const SkinIcon(SkinIconType.window, size: 14),
+              ),
+            ),
+          ],
+          trailing: [
+            titleButton(
+              SkinIconType.close,
+              () => Navigator.of(ctx).pop(false),
+              tooltip: 'Close',
+            ),
+          ],
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  message,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: 'BarlowSemiCondensed',
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: Skin.textLight,
+                    height: 1.3,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if (cancelLabel != null) ...[
+                      SkinButton(
+                        width: 92,
+                        height: 30,
+                        onTap: () => Navigator.of(ctx).pop(false),
+                        child: Text(cancelLabel, style: SkinText.button(14)),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
+                    SkinButton(
+                      width: 92,
+                      height: 30,
+                      onTap: () => Navigator.of(ctx).pop(true),
+                      child: Text(confirmLabel, style: SkinText.button(14)),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  return result ?? false;
+}
+
+/// Removes playlist entries whose local files no longer exist, after asking
+/// for confirmation with the number of missing files.
+Future<void> removeMissingFilesAction(
+  BuildContext context,
+  PlayerController c,
+) async {
+  final count = c.missingFileIndices().length;
+  if (count == 0) {
+    await showSkinConfirmDialog(
+      context,
+      title: 'REMOVE MISSING FILES',
+      message: 'No missing files were found.',
+      confirmLabel: 'OK',
+      cancelLabel: null,
+    );
+    return;
+  }
+  final ok = await showSkinConfirmDialog(
+    context,
+    title: 'REMOVE MISSING FILES',
+    message:
+        'Remove $count missing ${count == 1 ? 'file' : 'files'} '
+        'from the playlist?',
+    confirmLabel: 'Remove',
+  );
+  if (ok) c.removeMissingFiles();
+}
+
+/// Clears the current playlist (confirming first when it is not empty).
+Future<void> newPlaylistAction(BuildContext context, PlayerController c) async {
+  if (c.playlist.isNotEmpty) {
+    final ok = await showSkinConfirmDialog(
+      context,
+      title: 'NEW PLAYLIST',
+      message:
+          'Clear the current playlist '
+          '(${c.playlist.length} ${c.playlist.length == 1 ? 'track' : 'tracks'})?',
+      confirmLabel: 'Clear',
+    );
+    if (!ok) return;
+  }
+  c.clearPlaylist();
+}
+
+/// Crops the playlist to the selected entries, after confirmation.
+Future<void> cropPlaylistAction(
+  BuildContext context,
+  PlayerController c,
+) async {
+  final selectedCount = c.selected
+      .where((i) => i >= 0 && i < c.playlist.length)
+      .length;
+  if (selectedCount == 0 || c.playlist.isEmpty) return;
+  if (selectedCount >= c.playlist.length) return;
+  final removeCount = c.playlist.length - selectedCount;
+  final ok = await showSkinConfirmDialog(
+    context,
+    title: 'CROP PLAYLIST',
+    message:
+        'Keep $selectedCount selected '
+        '${selectedCount == 1 ? 'track' : 'tracks'} and remove '
+        '$removeCount ${removeCount == 1 ? 'track' : 'tracks'}?',
+    confirmLabel: 'Crop',
+  );
+  if (ok) c.cropToSelected();
 }
 
 /// Imports a Winamp `.eqf` preset file and applies its first preset.
@@ -1734,17 +1944,26 @@ const List<(String, String)> _shortcutHelp = [
   ('Playlist ↑ / ↓', 'Select previous / next track'),
   ('Playlist PgUp / PgDn', 'Select one page up / down'),
   ('Playlist Home / End', 'Select first / last track'),
+  ('Playlist A-Z', 'Jump to next matching track'),
   ('Playlist Enter', 'Play selected track'),
   ('Ctrl/Cmd+A', 'Select all tracks'),
   ('Ctrl/Cmd+I', 'Invert selection'),
+  ('Ctrl+Z / Ctrl+B', 'Select first / last track'),
   ('Alt+↑ / Alt+↓', 'Move selected tracks up / down'),
   ('Delete', 'Remove selected tracks'),
+  ('Alt+Delete', 'Remove missing files'),
+  ('Ctrl+Delete', 'Crop playlist to selected tracks'),
+  ('Ctrl/Cmd+R', 'Reverse playlist order'),
+  ('Ctrl/Cmd+Shift+R', 'Randomize playlist order'),
+  ('Ctrl/Cmd+Shift+1', 'Sort by title'),
+  ('Ctrl/Cmd+Shift+2', 'Sort by file name'),
+  ('Ctrl/Cmd+Shift+3', 'Sort by file path'),
+  ('Ctrl/Cmd+N', 'New playlist'),
+  ('Ctrl/Cmd+O', 'Open playlist (M3U / PLS)'),
+  ('Ctrl/Cmd+S', 'Save playlist as M3U'),
   ('Alt+E', 'Toggle Equalizer'),
   ('Alt+G', 'Toggle Playlist Editor'),
   ('Alt+L', 'Show all panels'),
-  ('Ctrl/Cmd+Shift+1', 'Show all panels'),
-  ('Ctrl/Cmd+Shift+2', 'Toggle Equalizer'),
-  ('Ctrl/Cmd+Shift+3', 'Toggle Playlist Editor'),
   ('Ctrl/Cmd+H', 'Show play history'),
   ('Ctrl/Cmd+Shift+H', 'Bookmark / unbookmark current track'),
   ('F1', 'Show this help'),

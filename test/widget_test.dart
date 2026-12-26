@@ -5,6 +5,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:amplayer/app.dart';
@@ -283,6 +284,8 @@ void main() {
       await tester.tap(find.byTooltip('Main menu').first);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
+      await tester.ensureVisible(find.text(label));
+      await tester.pump();
       await tester.tap(find.text(label));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
@@ -638,14 +641,17 @@ void main() {
       baseDir: '/playlists',
       fileName: 'a.m3u',
     );
-    expect(parsed, ['/music/song.mp3', '/playlists/relative/track.flac']);
+    expect(parsed, [
+      p.normalize('/music/song.mp3'),
+      p.normalize(p.join('/playlists', 'relative/track.flac')),
+    ]);
 
     final pls =
         '[playlist]\nFile2=/music/b.mp3\nFile1=/music/a.mp3\n'
         'Title1=A\nLength1=12\nNumberOfEntries=2\nVersion=2\n';
     expect(parsePlaylistContent(pls, fileName: 'x.pls'), [
-      '/music/a.mp3',
-      '/music/b.mp3',
+      p.normalize('/music/a.mp3'),
+      p.normalize('/music/b.mp3'),
     ]);
 
     final tracks = [
@@ -665,7 +671,7 @@ void main() {
     expect(plsBuilt, contains('File1=/music/song.mp3'));
     expect(plsBuilt, contains('NumberOfEntries=1'));
     expect(parsePlaylistContent(plsBuilt, fileName: 'e.pls'), [
-      '/music/song.mp3',
+      p.normalize('/music/song.mp3'),
     ]);
   });
 
@@ -892,19 +898,15 @@ void main() {
     await tester.pump();
     expect(c.volume, closeTo(v0, 1e-9));
 
-    // Ctrl+Shift+2 / 3 / 1 toggle panels.
+    // Ctrl+Shift+3 / 1 sort by file path / title.
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
     await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.digit2);
-    await tester.pump();
-    expect(c.showEq, isFalse);
     await tester.sendKeyEvent(LogicalKeyboardKey.digit3);
     await tester.pump();
-    expect(c.showPlaylist, isFalse);
+    expect(c.playlist.first.title, 'Two');
     await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
     await tester.pump();
-    expect(c.showEq, isTrue);
-    expect(c.showPlaylist, isTrue);
+    expect(c.playlist.first.title, 'Retro Synth Demo');
     await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
 
@@ -1114,14 +1116,19 @@ void main() {
     expect(tester.takeException(), isNull);
 
     expect(c.showEq, isTrue);
+    c.addFiles(['/music/zzz.mp3']);
+    await tester.pump();
     await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
     await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit3);
+    await tester.pump();
+    expect(c.playlist.first.path, '/music/zzz.mp3');
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
+    await tester.pump();
+    expect(c.playlist.first.title, 'Retro Synth Demo');
     await tester.sendKeyEvent(LogicalKeyboardKey.digit2);
     await tester.pump();
-    expect(c.showEq, isFalse);
-    await tester.sendKeyEvent(LogicalKeyboardKey.digit2);
-    await tester.pump();
-    expect(c.showEq, isTrue);
+    expect(c.playlist.first.title, 'Retro Synth Demo');
     await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
 

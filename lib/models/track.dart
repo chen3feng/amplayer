@@ -152,7 +152,10 @@ class Track {
       );
 
   /// Derives artist / title from a file name such as "Artist - Title.mp3".
-  factory Track.fromPath(String path) {
+  ///
+  /// Optional [title] (from an M3U `#EXTINF` / PLS `TitleN` entry) and
+  /// [duration] override the filename-derived title and fill the duration.
+  factory Track.fromPath(String path, {String? title, Duration? duration}) {
     final base = repairLegacyText(
       p.basenameWithoutExtension(path.replaceAll('\\', '/')),
     );
@@ -163,17 +166,28 @@ class Track {
     if (name.isEmpty) name = base;
 
     var artist = 'Unknown Artist';
-    var title = name;
+    var trackTitle = name;
     final parts = name.split(' - ');
     if (parts.length >= 2) {
       artist = parts.first.trim();
-      title = parts.sublist(1).join(' - ').trim();
+      trackTitle = parts.sublist(1).join(' - ').trim();
+    }
+    final entryTitle = title?.trim();
+    if (entryTitle != null && entryTitle.isNotEmpty) {
+      final entryParts = entryTitle.split(' - ');
+      if (entryParts.length >= 2) {
+        artist = entryParts.first.trim();
+        trackTitle = entryParts.sublist(1).join(' - ').trim();
+      } else {
+        trackTitle = entryTitle;
+      }
     }
     return Track(
       id: '${DateTime.now().microsecondsSinceEpoch}_${path.hashCode}',
-      title: title,
+      title: trackTitle,
       artist: artist,
       path: path,
+      duration: duration != null && duration > Duration.zero ? duration : null,
     );
   }
 }

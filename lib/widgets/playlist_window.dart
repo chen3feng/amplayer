@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -7,6 +9,35 @@ import '../utils/format.dart';
 import 'actions.dart';
 import 'skin_icons.dart';
 import 'skin_widgets.dart';
+
+const List<(LogicalKeyboardKey, String)> _letterKeys = [
+  (LogicalKeyboardKey.keyA, 'a'),
+  (LogicalKeyboardKey.keyB, 'b'),
+  (LogicalKeyboardKey.keyC, 'c'),
+  (LogicalKeyboardKey.keyD, 'd'),
+  (LogicalKeyboardKey.keyE, 'e'),
+  (LogicalKeyboardKey.keyF, 'f'),
+  (LogicalKeyboardKey.keyG, 'g'),
+  (LogicalKeyboardKey.keyH, 'h'),
+  (LogicalKeyboardKey.keyI, 'i'),
+  (LogicalKeyboardKey.keyJ, 'j'),
+  (LogicalKeyboardKey.keyK, 'k'),
+  (LogicalKeyboardKey.keyL, 'l'),
+  (LogicalKeyboardKey.keyM, 'm'),
+  (LogicalKeyboardKey.keyN, 'n'),
+  (LogicalKeyboardKey.keyO, 'o'),
+  (LogicalKeyboardKey.keyP, 'p'),
+  (LogicalKeyboardKey.keyQ, 'q'),
+  (LogicalKeyboardKey.keyR, 'r'),
+  (LogicalKeyboardKey.keyS, 's'),
+  (LogicalKeyboardKey.keyT, 't'),
+  (LogicalKeyboardKey.keyU, 'u'),
+  (LogicalKeyboardKey.keyV, 'v'),
+  (LogicalKeyboardKey.keyW, 'w'),
+  (LogicalKeyboardKey.keyX, 'x'),
+  (LogicalKeyboardKey.keyY, 'y'),
+  (LogicalKeyboardKey.keyZ, 'z'),
+];
 
 /// Playlist editor window: track list, filter field and playlist actions.
 class PlaylistWindow extends StatefulWidget {
@@ -28,9 +59,12 @@ class _PlaylistWindowState extends State<PlaylistWindow> {
   final FocusNode _listFocus = FocusNode(debugLabel: 'playlist-list');
   int? _cursor;
   bool _listFocused = false;
+  String _typeBuffer = '';
+  Timer? _typeResetTimer;
 
   @override
   void dispose() {
+    _typeResetTimer?.cancel();
     _scroll.dispose();
     _listFocus.dispose();
     _filterCtrl.dispose();
@@ -111,6 +145,32 @@ class _PlaylistWindowState extends State<PlaylistWindow> {
     final visible = c.visibleIndices;
     if (visible.isEmpty) return;
     _selectRow(c, first ? visible.first : visible.last);
+  }
+
+  /// Type-ahead: jumps to the next visible entry whose display title starts
+  /// with the typed prefix, cycling through matches. The buffer resets after
+  /// one second of inactivity.
+  void _typeJump(PlayerController c, String letter) {
+    _typeResetTimer?.cancel();
+    _typeResetTimer = Timer(const Duration(seconds: 1), () {
+      _typeBuffer = '';
+    });
+    _typeBuffer = (_typeBuffer + letter).toLowerCase();
+    // Repeating the same letter cycles through matches with that letter.
+    final allSame = _typeBuffer.split('').every((ch) => ch == _typeBuffer[0]);
+    final prefix = allSame ? _typeBuffer[0] : _typeBuffer;
+    final visible = c.visibleIndices;
+    if (visible.isEmpty) return;
+    final cur = _effectiveCursor(c);
+    final curPos = cur == null ? -1 : visible.indexOf(cur);
+    for (var step = 1; step <= visible.length; step++) {
+      final pos = (curPos + step) % visible.length;
+      final idx = visible[pos];
+      if (c.playlist[idx].displayTitle.toLowerCase().startsWith(prefix)) {
+        _selectRow(c, idx);
+        return;
+      }
+    }
   }
 
   void _playSelected(PlayerController c) {
@@ -200,6 +260,10 @@ class _PlaylistWindowState extends State<PlaylistWindow> {
         const SingleActivator(LogicalKeyboardKey.enter): () => _playSelected(c),
         const SingleActivator(LogicalKeyboardKey.numpadEnter): () =>
             _playSelected(c),
+        for (final (key, letter) in _letterKeys) ...{
+          SingleActivator(key): () => _typeJump(c, letter),
+          SingleActivator(key, shift: true): () => _typeJump(c, letter),
+        },
       },
       child: Focus(
         focusNode: _listFocus,
@@ -556,13 +620,18 @@ class _PlaylistWindowState extends State<PlaylistWindow> {
             itemBuilder: (context) => [
               skinMenuItem('title', 'By title'),
               skinMenuItem('artist', 'By artist'),
+              skinMenuItem('filename', 'By file name'),
+              skinMenuItem('path', 'By file path'),
               skinMenuItem('duration', 'By duration'),
               const PopupMenuDivider(height: 8),
               skinMenuItem('shuffle', 'Shuffle order'),
+              skinMenuItem('reverse', 'Reverse order'),
             ],
             onSelected: (v) {
               if (v == 'shuffle') {
                 c.shufflePlaylist();
+              } else if (v == 'reverse') {
+                c.reversePlaylist();
               } else {
                 c.sortBy(v);
               }
@@ -608,19 +677,38 @@ class _PlaylistWindowState extends State<PlaylistWindow> {
               ),
             ),
             itemBuilder: (context) => [
+              skinMenuItem('new', 'New playlist'),
+              skinMenuItem('open', 'Open playlist...'),
+              skinMenuItem('save', 'Save playlist as M3U...'),
+              const PopupMenuDivider(height: 8),
               skinMenuItem('add', 'Add files...'),
               skinMenuItem('addDir', 'Add dir...'),
               skinMenuItem('import', 'Import M3U / PLS...'),
               skinMenuItem('exportM3u', 'Export M3U...'),
               skinMenuItem('exportPls', 'Export PLS...'),
               const PopupMenuDivider(height: 8),
+              skinMenuItem('crop', 'Crop to selection'),
+              skinMenuItem('reverse', 'Reverse order'),
               skinMenuItem('shuffle', 'Shuffle order'),
+              skinMenuItem('removeMissing', 'Remove missing files...'),
+              const PopupMenuDivider(height: 8),
               skinMenuItem('library', 'Media Library'),
               const PopupMenuDivider(height: 8),
               skinMenuItem('clear', 'Clear playlist'),
             ],
             onSelected: (v) async {
               switch (v) {
+                case 'new':
+                  await newPlaylistAction(context, c);
+                  _filterCtrl.clear();
+                  break;
+                case 'open':
+                  await openPlaylistFile(context, c);
+                  _filterCtrl.clear();
+                  break;
+                case 'save':
+                  await exportPlaylistFile(c);
+                  break;
                 case 'add':
                   await addFilesToPlaylist(context, c);
                   break;
@@ -636,8 +724,17 @@ class _PlaylistWindowState extends State<PlaylistWindow> {
                 case 'exportPls':
                   await exportPlaylistFile(c, pls: true);
                   break;
+                case 'crop':
+                  await cropPlaylistAction(context, c);
+                  break;
+                case 'reverse':
+                  c.reversePlaylist();
+                  break;
                 case 'shuffle':
                   c.shufflePlaylist();
+                  break;
+                case 'removeMissing':
+                  await removeMissingFilesAction(context, c);
                   break;
                 case 'library':
                   await showMediaLibrary(context, c);

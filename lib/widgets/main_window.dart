@@ -133,6 +133,11 @@ class MainWindow extends StatelessWidget {
     skinMenuItem('library', 'Media Library'),
     skinMenuItem('file_info', 'File info...'),
     const PopupMenuDivider(height: 8),
+    skinMenuItem('new_playlist', 'New playlist'),
+    skinMenuItem('open_playlist', 'Open playlist...'),
+    skinMenuItem('save_playlist', 'Save playlist as M3U...'),
+    skinMenuItem('remove_missing', 'Remove missing files...'),
+    const PopupMenuDivider(height: 8),
     skinMenuItem('eq', 'Equalizer', checked: c.showEq),
     skinMenuItem('pl', 'Playlist Editor', checked: c.showPlaylist),
     skinMenuItem('mute', c.muted ? 'Unmute' : 'Mute', checked: c.muted),
@@ -197,6 +202,18 @@ class MainWindow extends StatelessWidget {
         break;
       case 'file_info':
         await showFileInfoDialog(context, c);
+        break;
+      case 'new_playlist':
+        await newPlaylistAction(context, c);
+        break;
+      case 'open_playlist':
+        await openPlaylistFile(context, c);
+        break;
+      case 'save_playlist':
+        await exportPlaylistFile(c);
+        break;
+      case 'remove_missing':
+        await removeMissingFilesAction(context, c);
         break;
       case 'eq':
         c.toggleEqWindow();

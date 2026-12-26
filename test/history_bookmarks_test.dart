@@ -487,6 +487,8 @@ void main() {
       await tester.tap(find.byTooltip('Main menu').first);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
+      await tester.ensureVisible(find.text('History...'));
+      await tester.pump();
       await tester.tap(find.text('History...'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
