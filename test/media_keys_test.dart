@@ -9,6 +9,7 @@ import 'package:amplayer/services/media_keys_mpris.dart';
 import 'package:amplayer/services/now_playing.dart';
 import 'package:amplayer/state/player_controller.dart';
 import 'package:amplayer/utils/format.dart';
+import 'package:amplayer/utils/icy.dart';
 
 Future<PlayerController> _testController() async {
   SharedPreferences.setMockInitialValues({});
@@ -211,6 +212,36 @@ void main() {
       expect(c.playing, isFalse);
       expect(c.playbackStatus, PlaybackStatus.stopped);
       expect(backend.updates.last.status, PlaybackStatus.stopped);
+
+      sync.dispose();
+    });
+
+    test('uses ICY metadata and disables seeking for radio streams', () async {
+      final c = await _testController();
+      c.playlist.add(
+        Track.fromStreamUrl(
+          'https://radio.example/stream',
+          title: 'Radio Station',
+        ),
+      );
+      final backend = _FakeBackend();
+      final sync = MediaKeysSync(c, backend);
+      await sync.applyCurrent();
+
+      await c.playIndex(0);
+      var state = backend.updates.last;
+      expect(state.title, 'Radio Station');
+      expect(state.artist, 'Unknown Artist');
+      expect(state.duration, Duration.zero);
+      expect(state.canSeek, isFalse);
+      expect(state.status, PlaybackStatus.playing);
+
+      c.streamMetadata = IcyMetadata.fromStreamTitle('DJ - Live Song');
+      c.setVolume(c.volume);
+      state = backend.updates.last;
+      expect(state.title, 'Live Song');
+      expect(state.artist, 'DJ');
+      expect(state.canSeek, isFalse);
 
       sync.dispose();
     });

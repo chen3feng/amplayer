@@ -97,15 +97,26 @@ class MediaKeysSync {
         ? c.duration
         : (track?.duration ?? Duration.zero);
     final status = c.playbackStatus;
+    // Radio streams report the current song through ICY metadata; prefer it
+    // for now-playing surfaces, mirroring the Android/Windows media session.
+    final meta = c.isStreamTrack ? c.streamMetadata : null;
+    final hasMeta = meta != null && !meta.isEmpty;
+    final title = hasMeta ? meta.title : (track?.title ?? '');
+    final artist = (meta != null && meta.artist.isNotEmpty)
+        ? meta.artist
+        : (track?.artist ?? '');
     return NowPlayingState(
       trackId: track?.id,
-      title: track?.title ?? '',
-      artist: track?.artist ?? '',
+      title: title,
+      artist: artist,
       album: track?.album ?? '',
       duration: duration,
       position: c.position,
       status: status,
-      canSeek: status != PlaybackStatus.stopped && duration > Duration.zero,
+      canSeek:
+          status != PlaybackStatus.stopped &&
+          !c.isStreamTrack &&
+          duration > Duration.zero,
       canGoNext: c.playlist.isNotEmpty,
       canGoPrevious: c.playlist.isNotEmpty,
       volume: c.volume,
