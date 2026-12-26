@@ -46,6 +46,7 @@ dependencies:
   audio_decoder: 0.9.4
   audio_service_win: 0.1.1
   window_manager: 0.5.2
+  archive: ^4.0.4
   dbus: ^0.8.1
   tray_manager: ^0.5.3
   hotkey_manager: ^0.2.3
@@ -78,6 +79,7 @@ flutter:
 
   assets:
     - assets/demo_retro.wav
+    - assets/skins/
     - assets/tray_icon.png
     - assets/tray_icon.ico
 

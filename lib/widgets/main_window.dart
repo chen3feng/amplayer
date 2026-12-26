@@ -14,6 +14,15 @@ import 'skin_icons.dart';
 import 'skin_widgets.dart';
 import 'visualizer.dart';
 
+/// Compact main-menu entry so the long W menu still fits on short screens.
+PopupMenuItem<String> _mainMenuItem(
+  String value,
+  String label, {
+  bool checked = false,
+  bool enabled = true,
+}) =>
+    skinMenuItem(value, label, checked: checked, enabled: enabled, height: 30);
+
 /// Main player window: display, spectrum, seek bar and transport controls.
 class MainWindow extends StatelessWidget {
   final PlayerController c;
@@ -138,98 +147,100 @@ class MainWindow extends StatelessWidget {
   }
 
   List<PopupMenuEntry<String>> _mainMenuItems(BuildContext context) => [
-    skinMenuItem('add', 'Add files...'),
-    skinMenuItem('add_dir', 'Add dir...'),
-    skinMenuItem('open_url', 'Open URL...'),
-    skinMenuItem('library', 'Media Library'),
-    skinMenuItem('file_info', 'File info...'),
-    const PopupMenuDivider(height: 8),
-    skinMenuItem('new_playlist', 'New playlist'),
-    skinMenuItem('open_playlist', 'Open playlist...'),
-    skinMenuItem('save_playlist', 'Save playlist as M3U...'),
-    skinMenuItem('remove_missing', 'Remove missing files...'),
-    const PopupMenuDivider(height: 8),
-    skinMenuItem('eq', 'Equalizer', checked: c.showEq),
-    skinMenuItem('pl', 'Playlist Editor', checked: c.showPlaylist),
-    skinMenuItem('output_device', 'Output Device...'),
+    _mainMenuItem('add', 'Add files...'),
+    _mainMenuItem('add_dir', 'Add dir...'),
+    _mainMenuItem('open_url', 'Open URL...'),
+    _mainMenuItem('library', 'Media Library'),
+    _mainMenuItem('file_info', 'File info...'),
+    const PopupMenuDivider(height: 4),
+    _mainMenuItem('new_playlist', 'New playlist'),
+    _mainMenuItem('open_playlist', 'Open playlist...'),
+    _mainMenuItem('save_playlist', 'Save playlist as M3U...'),
+    _mainMenuItem('remove_missing', 'Remove missing files...'),
+    const PopupMenuDivider(height: 4),
+    _mainMenuItem('eq', 'Equalizer', checked: c.showEq),
+    _mainMenuItem('pl', 'Playlist Editor', checked: c.showPlaylist),
+    _mainMenuItem('output_device', 'Output Device...'),
     if (defaultTargetPlatform != TargetPlatform.android) ...[
-      const PopupMenuDivider(height: 8),
-      skinMenuItem('always_on_top', 'Always on top', checked: c.alwaysOnTop),
-      skinMenuItem('windowshade', 'Windowshade', checked: c.shadeMain),
-      skinMenuItem('zoom_in', 'Zoom in'),
-      skinMenuItem('zoom_out', 'Zoom out'),
-      skinMenuItem('zoom_reset', 'Reset zoom'),
-      skinMenuItem('double_size', 'Double size', checked: c.zoom == 2.0),
+      const PopupMenuDivider(height: 4),
+      _mainMenuItem('always_on_top', 'Always on top', checked: c.alwaysOnTop),
+      _mainMenuItem('windowshade', 'Windowshade', checked: c.shadeMain),
+      _mainMenuItem('zoom_in', 'Zoom in'),
+      _mainMenuItem('zoom_out', 'Zoom out'),
+      _mainMenuItem('zoom_reset', 'Reset zoom'),
+      _mainMenuItem('double_size', 'Double size', checked: c.zoom == 2.0),
     ],
-    skinMenuItem('mute', c.muted ? 'Unmute' : 'Mute', checked: c.muted),
-    skinMenuItem('time_remaining', 'Time remaining', checked: c.timeRemaining),
-    skinMenuItem(
+    _mainMenuItem('mute', c.muted ? 'Unmute' : 'Mute', checked: c.muted),
+    _mainMenuItem('time_remaining', 'Time remaining', checked: c.timeRemaining),
+    _mainMenuItem(
       'stop_after',
       'Stop after current',
       checked: c.stopAfterCurrent,
     ),
-    skinMenuItem('stop_fade', 'Stop with fadeout'),
-    skinMenuItem('gapless', 'Gapless playback', checked: c.gapless),
-    skinMenuItem('crossfade', 'Crossfade', checked: c.crossfade),
-    skinMenuItem(
+    _mainMenuItem('stop_fade', 'Stop with fadeout'),
+    _mainMenuItem('gapless', 'Gapless playback', checked: c.gapless),
+    _mainMenuItem('crossfade', 'Crossfade', checked: c.crossfade),
+    _mainMenuItem(
       'crossfade_duration',
       'Crossfade duration: ${c.crossfadeSeconds}s',
     ),
-    const PopupMenuDivider(height: 8),
-    skinMenuItem(
+    const PopupMenuDivider(height: 4),
+    _mainMenuItem(
       'rg_off',
       'ReplayGain: Off',
       checked: c.replayGainMode == ReplayGainMode.off,
     ),
-    skinMenuItem(
+    _mainMenuItem(
       'rg_track',
       'ReplayGain: Track',
       checked: c.replayGainMode == ReplayGainMode.track,
     ),
-    skinMenuItem(
+    _mainMenuItem(
       'rg_album',
       'ReplayGain: Album',
       checked: c.replayGainMode == ReplayGainMode.album,
     ),
-    const PopupMenuDivider(height: 8),
-    skinMenuItem('jump_time', 'Jump to time...'),
-    const PopupMenuDivider(height: 8),
-    skinMenuItem(
-      'theme_original',
-      'Theme: Original',
-      checked: c.theme == AppTheme.original,
-    ),
-    skinMenuItem(
-      'theme_bento',
-      'Theme: Bento',
-      checked: c.theme == AppTheme.bento,
-    ),
-    skinMenuItem(
-      'theme_modern',
-      'Theme: Modern',
-      checked: c.theme == AppTheme.modern,
-    ),
-    const PopupMenuDivider(height: 8),
-    skinMenuItem('history', 'History...'),
-    skinMenuItem('bookmarks', 'Bookmarks...'),
-    skinMenuItem(
+    const PopupMenuDivider(height: 4),
+    _mainMenuItem('jump_time', 'Jump to time...'),
+    const PopupMenuDivider(height: 4),
+    for (final t in c.availableThemes)
+      _mainMenuItem(
+        'theme:${t.key}',
+        'Theme: ${t.label}',
+        checked: c.activeSkinKey == t.key,
+      ),
+    _mainMenuItem('skin_open', 'Open skin (.wsz)...'),
+    const PopupMenuDivider(height: 4),
+    _mainMenuItem('history', 'History...'),
+    _mainMenuItem('bookmarks', 'Bookmarks...'),
+    _mainMenuItem(
       'bookmark_current',
       'Bookmark current track',
       checked: c.isCurrentTrackBookmarked,
       enabled: c.currentTrack != null,
     ),
     if (supportsDesktopShell)
-      skinMenuItem(
+      _mainMenuItem(
         'global_hotkeys',
         'Global hotkeys',
         checked: c.globalHotkeysEnabled,
       ),
-    skinMenuItem('shortcuts', 'Keyboard shortcuts...'),
-    skinMenuItem('about', 'About amplayer'),
-    skinMenuItem('exit', 'Exit'),
+    _mainMenuItem('shortcuts', 'Keyboard shortcuts...'),
+    _mainMenuItem('about', 'About amplayer'),
+    _mainMenuItem('exit', 'Exit'),
   ];
 
   Future<void> _onMainMenuSelected(BuildContext context, String v) async {
+    if (v.startsWith('theme:')) {
+      final key = v.substring('theme:'.length);
+      for (final t in c.availableThemes) {
+        if (t.key == key) {
+          c.setSkinTheme(t);
+          break;
+        }
+      }
+      return;
+    }
     switch (v) {
       case 'add':
         await ejectPickFiles(context, c);
@@ -327,14 +338,8 @@ class MainWindow extends StatelessWidget {
       case 'jump_time':
         await showJumpToTimeDialog(context, c);
         break;
-      case 'theme_original':
-        c.setTheme(AppTheme.original);
-        break;
-      case 'theme_bento':
-        c.setTheme(AppTheme.bento);
-        break;
-      case 'theme_modern':
-        c.setTheme(AppTheme.modern);
+      case 'skin_open':
+        await openWszSkin(context, c);
         break;
       case 'global_hotkeys':
         c.toggleGlobalHotkeys();

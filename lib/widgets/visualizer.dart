@@ -132,6 +132,13 @@ class _SpectrumPainter extends CustomPainter {
     final baseY = size.height - 2;
     final maxH = size.height - 6;
 
+    if (Skin.spectrumBackground.a > 0) {
+      canvas.drawRect(
+        Offset.zero & size,
+        Paint()..color = Skin.spectrumBackground,
+      );
+    }
+
     final shader = ui.Gradient.linear(
       Offset(0, baseY),
       Offset(0, baseY - maxH),

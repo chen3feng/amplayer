@@ -30,11 +30,13 @@ class SkinPalette {
   final List<Color> mutedFill, seekFill, seekFillDisabled;
   final List<Color> spectrumColors;
   final Color spectrumPeak, spectrumBaseline, spectrumReflection;
+  final Color spectrumBackground;
   final Color eqGrid, eqGridBright, eqCurveDisabled, eqCurveDot;
   final List<Color> eqGraphBg;
   final List<Color> playlistBg;
   final List<Color> playlistCurrent, playlistCurrentBorder;
   final List<Color> playlistSelected, playlistSelectedBorder;
+  final Color playlistText, playlistCurrentText, playlistTextDim;
   final Color scrollThumb, scrollTrack, scrollBorder;
   final Color selectionOverlay, selectionText, hintColor;
   final List<Color> appBg;
@@ -104,6 +106,7 @@ class SkinPalette {
     required this.spectrumPeak,
     required this.spectrumBaseline,
     required this.spectrumReflection,
+    required this.spectrumBackground,
     required this.eqGrid,
     required this.eqGridBright,
     required this.eqCurveDisabled,
@@ -114,6 +117,9 @@ class SkinPalette {
     required this.playlistCurrentBorder,
     required this.playlistSelected,
     required this.playlistSelectedBorder,
+    required this.playlistText,
+    required this.playlistCurrentText,
+    required this.playlistTextDim,
     required this.scrollThumb,
     required this.scrollTrack,
     required this.scrollBorder,
@@ -215,6 +221,7 @@ class SkinPalette {
     spectrumPeak: Color(0xFFEFFFFF),
     spectrumBaseline: Color(0xFF1E7A1E),
     spectrumReflection: Color(0x331E7A1E),
+    spectrumBackground: Color(0x00000000),
     eqGrid: Color(0xFF1F7A2B),
     eqGridBright: Color(0xFF2E9B3C),
     eqCurveDisabled: Color(0xFF3F5A40),
@@ -225,6 +232,9 @@ class SkinPalette {
     playlistCurrentBorder: [Color(0xFF5E95EA), Color(0xFF000070)],
     playlistSelected: [Color(0xFF1515A6), Color(0xFF0A0A78)],
     playlistSelectedBorder: [Color(0xFF3E3ED0), Color(0xFF06064A)],
+    playlistText: Color(0xFFF2F6F8),
+    playlistCurrentText: Color(0xFFFFFFFF),
+    playlistTextDim: Color(0xFFB8C2CC),
     scrollThumb: Color(0xFF8D8EA0),
     scrollTrack: Color(0xFF13131E),
     scrollBorder: Color(0xFF2A2A44),
@@ -326,6 +336,7 @@ class SkinPalette {
     spectrumPeak: Color(0xFFBFE3FF),
     spectrumBaseline: Color(0xFF3B6A94),
     spectrumReflection: Color(0x333B6A94),
+    spectrumBackground: Color(0x00000000),
     eqGrid: Color(0xFF24455E),
     eqGridBright: Color(0xFF356A8C),
     eqCurveDisabled: Color(0xFF3F4F5C),
@@ -336,6 +347,9 @@ class SkinPalette {
     playlistCurrentBorder: [Color(0xFF6FB3EE), Color(0xFF12314F)],
     playlistSelected: [Color(0xFF24486B), Color(0xFF16304A)],
     playlistSelectedBorder: [Color(0xFF3C6A94), Color(0xFF0D1F30)],
+    playlistText: Color(0xFFECEEF1),
+    playlistCurrentText: Color(0xFFFFFFFF),
+    playlistTextDim: Color(0xFF9CA2AA),
     scrollThumb: Color(0xFF9BA0A8),
     scrollTrack: Color(0xFF15181B),
     scrollBorder: Color(0xFF2C3034),
@@ -437,6 +451,7 @@ class SkinPalette {
     spectrumPeak: Color(0xFFFFFFFF),
     spectrumBaseline: Color(0xFF2D7FF9),
     spectrumReflection: Color(0x332D7FF9),
+    spectrumBackground: Color(0x00000000),
     eqGrid: Color(0xFF1E4E8A),
     eqGridBright: Color(0xFF2D6FC4),
     eqCurveDisabled: Color(0xFF4B6482),
@@ -447,6 +462,9 @@ class SkinPalette {
     playlistCurrentBorder: [Color(0xFF8FC1FF), Color(0xFF12428F)],
     playlistSelected: [Color(0xFFD6E7FF), Color(0xFFB4D2FF)],
     playlistSelectedBorder: [Color(0xFF7FB2F5), Color(0xFF5C8FD6)],
+    playlistText: Color(0xFF1E252C),
+    playlistCurrentText: Color(0xFFFFFFFF),
+    playlistTextDim: Color(0xFF56616C),
     scrollThumb: Color(0xFF9AA4AE),
     scrollTrack: Color(0xFFD5DBE1),
     scrollBorder: Color(0xFF9AA4AE),
@@ -457,37 +475,345 @@ class SkinPalette {
     displayColor: Color(0xFFD6ECFF),
     displayDim: Color(0xFF1B3A63),
   );
+
+  /// Token names whose values are lists of colours, mapped to the exact number
+  /// of colours each one requires.
+  static const Map<String, int> listTokenLengths = {
+    'buttonGradient': 4,
+    'buttonPressedGradient': 3,
+    'windowGradient': 4,
+    'titleGradient': 3,
+    'screenGradient': 3,
+    'seekGroove': 3,
+    'sliderGroove': 4,
+    'knobGradient': 3,
+    'mutedFill': 2,
+    'seekFill': 3,
+    'seekFillDisabled': 2,
+    'spectrumColors': 5,
+    'eqGraphBg': 2,
+    'playlistBg': 2,
+    'playlistCurrent': 2,
+    'playlistCurrentBorder': 2,
+    'playlistSelected': 2,
+    'playlistSelectedBorder': 2,
+    'appBg': 3,
+  };
+
+  /// All single-colour token names (everything except [listTokenLengths]).
+  static const List<String> colorTokenNames = [
+    'windowEdge',
+    'panelHi',
+    'panelLo',
+    'bevelDark',
+    'textDark',
+    'textLight',
+    'textDim',
+    'onButton',
+    'screenTop',
+    'screenMid',
+    'screenBottom',
+    'green',
+    'greenGlow',
+    'greenDim',
+    'teal',
+    'gold',
+    'goldBright',
+    'goldDark',
+    'yellow',
+    'red',
+    'orange',
+    'orangeDeep',
+    'accent',
+    'accentBright',
+    'blueHi',
+    'blue',
+    'blueLo',
+    'titleBarBorder',
+    'titleInnerBorder',
+    'titleRule',
+    'titleRuleBright',
+    'ledBorderOn',
+    'ledBorderOff',
+    'menuBg',
+    'menuBorder',
+    'insetFill',
+    'insetBorder',
+    'screenBorder',
+    'buttonBorder',
+    'buttonPressedBorder',
+    'sliderGrooveBorder',
+    'sliderHighlight',
+    'knobBorder',
+    'knobGrip',
+    'knobGripHighlight',
+    'volumeGroove',
+    'volumeGrooveBorder',
+    'spectrumPeak',
+    'spectrumBaseline',
+    'spectrumReflection',
+    'spectrumBackground',
+    'eqGrid',
+    'eqGridBright',
+    'eqCurveDisabled',
+    'eqCurveDot',
+    'scrollThumb',
+    'scrollTrack',
+    'scrollBorder',
+    'selectionOverlay',
+    'selectionText',
+    'hintColor',
+    'displayColor',
+    'displayDim',
+    'playlistText',
+    'playlistCurrentText',
+    'playlistTextDim',
+  ];
+
+  /// Every valid token name, singles first then lists.
+  static Iterable<String> get allTokenNames sync* {
+    yield* colorTokenNames;
+    yield* listTokenLengths.keys;
+  }
+
+  /// Snapshot of all colour tokens, keyed by token name.
+  Map<String, Object> toTokenMap() => {
+    'windowEdge': windowEdge,
+    'panelHi': panelHi,
+    'panelLo': panelLo,
+    'bevelDark': bevelDark,
+    'textDark': textDark,
+    'textLight': textLight,
+    'textDim': textDim,
+    'onButton': onButton,
+    'screenTop': screenTop,
+    'screenMid': screenMid,
+    'screenBottom': screenBottom,
+    'green': green,
+    'greenGlow': greenGlow,
+    'greenDim': greenDim,
+    'teal': teal,
+    'gold': gold,
+    'goldBright': goldBright,
+    'goldDark': goldDark,
+    'yellow': yellow,
+    'red': red,
+    'orange': orange,
+    'orangeDeep': orangeDeep,
+    'accent': accent,
+    'accentBright': accentBright,
+    'blueHi': blueHi,
+    'blue': blue,
+    'blueLo': blueLo,
+    'titleBarBorder': titleBarBorder,
+    'titleInnerBorder': titleInnerBorder,
+    'titleRule': titleRule,
+    'titleRuleBright': titleRuleBright,
+    'ledBorderOn': ledBorderOn,
+    'ledBorderOff': ledBorderOff,
+    'menuBg': menuBg,
+    'menuBorder': menuBorder,
+    'insetFill': insetFill,
+    'insetBorder': insetBorder,
+    'screenBorder': screenBorder,
+    'buttonGradient': buttonGradient,
+    'buttonPressedGradient': buttonPressedGradient,
+    'buttonBorder': buttonBorder,
+    'buttonPressedBorder': buttonPressedBorder,
+    'windowGradient': windowGradient,
+    'titleGradient': titleGradient,
+    'screenGradient': screenGradient,
+    'seekGroove': seekGroove,
+    'sliderGroove': sliderGroove,
+    'knobGradient': knobGradient,
+    'sliderGrooveBorder': sliderGrooveBorder,
+    'sliderHighlight': sliderHighlight,
+    'knobBorder': knobBorder,
+    'knobGrip': knobGrip,
+    'knobGripHighlight': knobGripHighlight,
+    'volumeGroove': volumeGroove,
+    'volumeGrooveBorder': volumeGrooveBorder,
+    'mutedFill': mutedFill,
+    'seekFill': seekFill,
+    'seekFillDisabled': seekFillDisabled,
+    'spectrumColors': spectrumColors,
+    'spectrumPeak': spectrumPeak,
+    'spectrumBaseline': spectrumBaseline,
+    'spectrumReflection': spectrumReflection,
+    'spectrumBackground': spectrumBackground,
+    'eqGrid': eqGrid,
+    'eqGridBright': eqGridBright,
+    'eqCurveDisabled': eqCurveDisabled,
+    'eqCurveDot': eqCurveDot,
+    'eqGraphBg': eqGraphBg,
+    'playlistBg': playlistBg,
+    'playlistCurrent': playlistCurrent,
+    'playlistCurrentBorder': playlistCurrentBorder,
+    'playlistSelected': playlistSelected,
+    'playlistSelectedBorder': playlistSelectedBorder,
+    'playlistText': playlistText,
+    'playlistCurrentText': playlistCurrentText,
+    'playlistTextDim': playlistTextDim,
+    'scrollThumb': scrollThumb,
+    'scrollTrack': scrollTrack,
+    'scrollBorder': scrollBorder,
+    'selectionOverlay': selectionOverlay,
+    'selectionText': selectionText,
+    'hintColor': hintColor,
+    'appBg': appBg,
+    'displayColor': displayColor,
+    'displayDim': displayDim,
+  };
+
+  /// Builds a palette from a complete [toTokenMap] snapshot.
+  factory SkinPalette.fromTokenMap(String label, Map<String, Object> tokens) {
+    Color c(String key) => tokens[key] as Color;
+    List<Color> l(String key) => (tokens[key] as List).cast<Color>();
+    return SkinPalette(
+      label: label,
+      windowEdge: c('windowEdge'),
+      panelHi: c('panelHi'),
+      panelLo: c('panelLo'),
+      bevelDark: c('bevelDark'),
+      textDark: c('textDark'),
+      textLight: c('textLight'),
+      textDim: c('textDim'),
+      onButton: c('onButton'),
+      screenTop: c('screenTop'),
+      screenMid: c('screenMid'),
+      screenBottom: c('screenBottom'),
+      green: c('green'),
+      greenGlow: c('greenGlow'),
+      greenDim: c('greenDim'),
+      teal: c('teal'),
+      gold: c('gold'),
+      goldBright: c('goldBright'),
+      goldDark: c('goldDark'),
+      yellow: c('yellow'),
+      red: c('red'),
+      orange: c('orange'),
+      orangeDeep: c('orangeDeep'),
+      accent: c('accent'),
+      accentBright: c('accentBright'),
+      blueHi: c('blueHi'),
+      blue: c('blue'),
+      blueLo: c('blueLo'),
+      titleBarBorder: c('titleBarBorder'),
+      titleInnerBorder: c('titleInnerBorder'),
+      titleRule: c('titleRule'),
+      titleRuleBright: c('titleRuleBright'),
+      ledBorderOn: c('ledBorderOn'),
+      ledBorderOff: c('ledBorderOff'),
+      menuBg: c('menuBg'),
+      menuBorder: c('menuBorder'),
+      insetFill: c('insetFill'),
+      insetBorder: c('insetBorder'),
+      screenBorder: c('screenBorder'),
+      buttonGradient: l('buttonGradient'),
+      buttonPressedGradient: l('buttonPressedGradient'),
+      buttonBorder: c('buttonBorder'),
+      buttonPressedBorder: c('buttonPressedBorder'),
+      windowGradient: l('windowGradient'),
+      titleGradient: l('titleGradient'),
+      screenGradient: l('screenGradient'),
+      seekGroove: l('seekGroove'),
+      sliderGroove: l('sliderGroove'),
+      knobGradient: l('knobGradient'),
+      sliderGrooveBorder: c('sliderGrooveBorder'),
+      sliderHighlight: c('sliderHighlight'),
+      knobBorder: c('knobBorder'),
+      knobGrip: c('knobGrip'),
+      knobGripHighlight: c('knobGripHighlight'),
+      volumeGroove: c('volumeGroove'),
+      volumeGrooveBorder: c('volumeGrooveBorder'),
+      mutedFill: l('mutedFill'),
+      seekFill: l('seekFill'),
+      seekFillDisabled: l('seekFillDisabled'),
+      spectrumColors: l('spectrumColors'),
+      spectrumPeak: c('spectrumPeak'),
+      spectrumBaseline: c('spectrumBaseline'),
+      spectrumReflection: c('spectrumReflection'),
+      spectrumBackground: c('spectrumBackground'),
+      eqGrid: c('eqGrid'),
+      eqGridBright: c('eqGridBright'),
+      eqCurveDisabled: c('eqCurveDisabled'),
+      eqCurveDot: c('eqCurveDot'),
+      eqGraphBg: l('eqGraphBg'),
+      playlistBg: l('playlistBg'),
+      playlistCurrent: l('playlistCurrent'),
+      playlistCurrentBorder: l('playlistCurrentBorder'),
+      playlistSelected: l('playlistSelected'),
+      playlistSelectedBorder: l('playlistSelectedBorder'),
+      playlistText: c('playlistText'),
+      playlistCurrentText: c('playlistCurrentText'),
+      playlistTextDim: c('playlistTextDim'),
+      scrollThumb: c('scrollThumb'),
+      scrollTrack: c('scrollTrack'),
+      scrollBorder: c('scrollBorder'),
+      selectionOverlay: c('selectionOverlay'),
+      selectionText: c('selectionText'),
+      hintColor: c('hintColor'),
+      appBg: l('appBg'),
+      displayColor: c('displayColor'),
+      displayDim: c('displayDim'),
+    );
+  }
+
+  /// Returns a copy of this palette with [overrides] applied.
+  SkinPalette withOverrides(Map<String, Object> overrides, {String? label}) =>
+      SkinPalette.fromTokenMap(label ?? this.label, {
+        ...toTokenMap(),
+        ...overrides,
+      });
 }
 
 /// Visual treatment applied on top of a [SkinPalette].
 enum SkinStyleKind { classic, glossy, modern }
 
 /// One complete theme: a palette plus the surface style that renders it.
+///
+/// Built-in themes have [builtIn] set and use their enum name as [key].
+/// Custom themes loaded from JSON skins (`json:<id>`) or `.wsz` files
+/// (`wsz:<path>`) have a null [builtIn] and carry their [source] location.
 class SkinTheme {
-  final AppTheme id;
+  final String key;
+  final AppTheme? builtIn;
   final String label;
   final SkinPalette palette;
   final SkinStyle style;
+  final String? source;
 
-  const SkinTheme(this.id, this.label, this.palette, this.style);
+  const SkinTheme(
+    this.key,
+    this.label,
+    this.palette,
+    this.style, {
+    this.builtIn,
+    this.source,
+  });
+
+  bool get isBuiltIn => builtIn != null;
 
   static const original = SkinTheme(
-    AppTheme.original,
+    'original',
     'Original',
     SkinPalette.original,
     SkinStyle.classic,
+    builtIn: AppTheme.original,
   );
   static const bento = SkinTheme(
-    AppTheme.bento,
+    'bento',
     'Bento',
     SkinPalette.bento,
     SkinStyle.glossy,
+    builtIn: AppTheme.bento,
   );
   static const modern = SkinTheme(
-    AppTheme.modern,
+    'modern',
     'Modern',
     SkinPalette.modern,
     SkinStyle.modern,
+    builtIn: AppTheme.modern,
   );
 
   static const List<SkinTheme> all = [original, bento, modern];
@@ -1030,10 +1356,15 @@ class Skin {
   static SkinTheme get theme => _theme;
   static SkinPalette get palette => _theme.palette;
   static SkinStyle get style => _theme.style;
-  static AppTheme get id => _theme.id;
+  static String get key => _theme.key;
 
   static void applyTheme(AppTheme t) {
     _theme = SkinTheme.of(t);
+  }
+
+  /// Applies any theme, including custom JSON / `.wsz` skins.
+  static void applySkinTheme(SkinTheme t) {
+    _theme = t;
   }
 
   static SkinPalette get _p => _theme.palette;
@@ -1099,6 +1430,7 @@ class Skin {
   static Color get spectrumPeak => _p.spectrumPeak;
   static Color get spectrumBaseline => _p.spectrumBaseline;
   static Color get spectrumReflection => _p.spectrumReflection;
+  static Color get spectrumBackground => _p.spectrumBackground;
   static Color get eqGrid => _p.eqGrid;
   static Color get eqGridBright => _p.eqGridBright;
   static Color get eqCurveDisabled => _p.eqCurveDisabled;
@@ -1144,6 +1476,9 @@ class Skin {
   static List<Color> get playlistCurrentBorder => _p.playlistCurrentBorder;
   static List<Color> get playlistSelected => _p.playlistSelected;
   static List<Color> get playlistSelectedBorder => _p.playlistSelectedBorder;
+  static Color get playlistText => _p.playlistText;
+  static Color get playlistCurrentText => _p.playlistCurrentText;
+  static Color get playlistTextDim => _p.playlistTextDim;
   static List<Color> get appBg => _p.appBg;
 
   // Shape / surface helpers

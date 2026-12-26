@@ -449,7 +449,9 @@ class _PlaylistWindowState extends State<PlaylistWindow> {
                         child: SkinIcon(
                           SkinIconType.grip,
                           size: 11,
-                          color: isCurrent ? Colors.white : Skin.textDim,
+                          color: isCurrent
+                              ? Skin.playlistCurrentText
+                              : Skin.playlistTextDim,
                         ),
                       ),
                     ),
@@ -466,7 +468,9 @@ class _PlaylistWindowState extends State<PlaylistWindow> {
                     fontFamily: 'BarlowSemiCondensed',
                     fontSize: 17,
                     fontWeight: isCurrent ? FontWeight.w700 : FontWeight.w500,
-                    color: isCurrent ? Colors.white : Skin.textLight,
+                    color: isCurrent
+                        ? Skin.playlistCurrentText
+                        : Skin.playlistText,
                     height: 1.0,
                     letterSpacing: 0.1,
                   ),
@@ -479,7 +483,9 @@ class _PlaylistWindowState extends State<PlaylistWindow> {
                   fontFamily: 'BarlowSemiCondensed',
                   fontSize: 17,
                   fontWeight: FontWeight.w600,
-                  color: isCurrent ? Colors.white : Skin.textLight,
+                  color: isCurrent
+                      ? Skin.playlistCurrentText
+                      : Skin.playlistText,
                   height: 1.0,
                 ),
               ),
