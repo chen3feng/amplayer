@@ -1233,12 +1233,185 @@ class _JumpToTrackDialogState extends State<_JumpToTrackDialog> {
   }
 }
 
+/// "Jump to time" dialog (`Ctrl+J`): seeks the current track to a position
+/// entered as `mm:ss` or plain seconds.
+Future<void> showJumpToTimeDialog(BuildContext context, PlayerController c) {
+  return showDialog<void>(
+    context: context,
+    barrierColor: const Color(0xAA000000),
+    builder: (ctx) => _JumpToTimeDialog(c: c),
+  );
+}
+
+class _JumpToTimeDialog extends StatefulWidget {
+  final PlayerController c;
+
+  const _JumpToTimeDialog({required this.c});
+
+  @override
+  State<_JumpToTimeDialog> createState() => _JumpToTimeDialogState();
+}
+
+class _JumpToTimeDialogState extends State<_JumpToTimeDialog> {
+  final TextEditingController _timeCtrl = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _timeCtrl.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final c = widget.c;
+    if (!c.hasSource || c.duration <= Duration.zero) {
+      setState(() => _error = 'No track loaded');
+      return;
+    }
+    final parsed = parseTimeInput(_timeCtrl.text);
+    if (parsed == null) {
+      setState(() => _error = 'Enter seconds or mm:ss');
+      return;
+    }
+    if (parsed > c.duration) {
+      setState(
+        () => _error = 'Beyond track length (${fmtDuration(c.duration)})',
+      );
+      return;
+    }
+    c.seek(parsed);
+    Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = widget.c;
+    final track = c.currentTrack;
+    final info = track == null
+        ? 'No track loaded'
+        : '${track.displayTitle}  •  '
+              '${fmtDuration(c.position)} / ${fmtDuration(c.duration)}';
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      insetPadding: const EdgeInsets.all(20),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: WinampWindow(
+          title: 'JUMP TO TIME',
+          showGrip: true,
+          leading: [
+            Padding(
+              padding: const EdgeInsets.only(right: 2),
+              child: SkinButton(
+                width: 26,
+                height: 26,
+                child: const SkinIcon(SkinIconType.window, size: 14),
+              ),
+            ),
+          ],
+          trailing: [
+            titleButton(
+              SkinIconType.close,
+              () => Navigator.of(context).pop(),
+              tooltip: 'Close',
+            ),
+          ],
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  info,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: SkinText.white(15),
+                ),
+                const SizedBox(height: 8),
+                Container(
+                  height: 30,
+                  decoration: insetDecoration(color: Skin.insetFill),
+                  alignment: Alignment.centerLeft,
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: TextField(
+                    controller: _timeCtrl,
+                    autofocus: true,
+                    onChanged: (_) {
+                      if (_error != null) setState(() => _error = null);
+                    },
+                    onSubmitted: (_) => _submit(),
+                    style: TextStyle(
+                      fontFamily: 'BarlowSemiCondensed',
+                      fontSize: 16,
+                      fontWeight: FontWeight.w500,
+                      color: Skin.textLight,
+                      height: 1.1,
+                    ),
+                    cursorColor: Skin.textLight,
+                    cursorWidth: 1.5,
+                    decoration: InputDecoration(
+                      isCollapsed: true,
+                      border: InputBorder.none,
+                      hintText: 'mm:ss or seconds, e.g. 1:30 or 90',
+                      hintStyle: TextStyle(
+                        fontFamily: 'BarlowSemiCondensed',
+                        fontSize: 15,
+                        color: Skin.hintColor,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                SizedBox(
+                  height: 18,
+                  child: Text(
+                    _error ?? '',
+                    style: TextStyle(
+                      fontFamily: 'BarlowSemiCondensed',
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: Skin.red,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    SkinButton(
+                      width: 80,
+                      height: 30,
+                      onTap: () => Navigator.of(context).pop(),
+                      child: Text('Cancel', style: SkinText.button(14)),
+                    ),
+                    const SizedBox(width: 6),
+                    SkinButton(
+                      width: 80,
+                      height: 30,
+                      onTap: _submit,
+                      child: Text('Jump', style: SkinText.button(14)),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 const List<(String, String)> _shortcutHelp = [
   ('Space', 'Play / pause'),
   ('Z / B', 'Previous / next track'),
   ('X', 'Play'),
   ('C', 'Pause'),
   ('V', 'Stop'),
+  ('Ctrl/Cmd+V', 'Stop after current track'),
+  ('Shift+V', 'Stop with 3s fadeout (Cmd+Shift+V on macOS)'),
   ('S', 'Toggle shuffle'),
   ('R', 'Cycle repeat (off / all / one)'),
   ('M', 'Mute / unmute'),
@@ -1247,6 +1420,8 @@ const List<(String, String)> _shortcutHelp = [
   ('L', 'Open files and play'),
   ('Shift+L', 'Open folder'),
   ('J', 'Jump to track'),
+  ('Ctrl/Cmd+J', 'Jump to time'),
+  ('Ctrl/Cmd+T', 'Toggle elapsed / remaining time'),
   ('Alt+3', 'Show file info'),
   ('Playlist ↑ / ↓', 'Select previous / next track'),
   ('Playlist PgUp / PgDn', 'Select one page up / down'),

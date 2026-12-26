@@ -131,6 +131,19 @@ class MainWindow extends StatelessWidget {
         skinMenuItem('eq', 'Equalizer', checked: c.showEq),
         skinMenuItem('pl', 'Playlist Editor', checked: c.showPlaylist),
         skinMenuItem('mute', c.muted ? 'Unmute' : 'Mute', checked: c.muted),
+        skinMenuItem(
+          'time_remaining',
+          'Time remaining',
+          checked: c.timeRemaining,
+        ),
+        skinMenuItem(
+          'stop_after',
+          'Stop after current',
+          checked: c.stopAfterCurrent,
+        ),
+        skinMenuItem('stop_fade', 'Stop with fadeout'),
+        const PopupMenuDivider(height: 8),
+        skinMenuItem('jump_time', 'Jump to time...'),
         const PopupMenuDivider(height: 8),
         skinMenuItem(
           'theme_original',
@@ -174,6 +187,18 @@ class MainWindow extends StatelessWidget {
             break;
           case 'mute':
             c.toggleMute();
+            break;
+          case 'time_remaining':
+            c.toggleTimeDisplay();
+            break;
+          case 'stop_after':
+            c.toggleStopAfterCurrent();
+            break;
+          case 'stop_fade':
+            await c.stopWithFade();
+            break;
+          case 'jump_time':
+            await showJumpToTimeDialog(context, c);
             break;
           case 'theme_original':
             c.setTheme(AppTheme.original);
@@ -317,7 +342,7 @@ class _DisplayScreen extends StatelessWidget {
         ? 'NO TRACK LOADED'
         : '${c.currentIndex + 1}. ${track.displayTitle}'
               '${trackDuration != null ? ' (${fmtDuration(trackDuration)})' : ''}';
-    final elapsed = fmtDuration(c.position);
+    final timeText = c.timeDisplayText;
 
     return Container(
       decoration: screenDecoration(),
@@ -332,7 +357,20 @@ class _DisplayScreen extends StatelessWidget {
                 children: [
                   _PlayIndicator(playing: c.playing),
                   const SizedBox(width: 8),
-                  SevenSegmentDisplay(text: elapsed, height: 42),
+                  Tooltip(
+                    message: c.timeRemaining
+                        ? 'Show elapsed time'
+                        : 'Show remaining time',
+                    waitDuration: const Duration(milliseconds: 450),
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: c.toggleTimeDisplay,
+                      child: MouseRegion(
+                        cursor: SystemMouseCursors.click,
+                        child: SevenSegmentDisplay(text: timeText, height: 42),
+                      ),
+                    ),
+                  ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Column(
