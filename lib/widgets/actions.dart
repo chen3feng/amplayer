@@ -1325,6 +1325,7 @@ const Set<String> _audioExtensions = {
   '.opus',
   '.aif',
   '.aiff',
+  '.aifc',
   '.wma',
 };
 
