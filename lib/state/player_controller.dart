@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/track.dart';
 import '../skin.dart';
+import '../utils/format.dart';
 import '../utils/metadata.dart';
 import 'spectrum_data.dart';
 
@@ -139,6 +140,16 @@ class PlayerController extends ChangeNotifier {
   bool crossfade = false;
   LoopMode repeat = LoopMode.off;
 
+  /// When true the main timer shows the remaining time instead of elapsed.
+  bool timeRemaining = false;
+
+  /// When true playback stops at the end of the current track instead of
+  /// advancing to the next one. Transient (not persisted).
+  bool stopAfterCurrent = false;
+
+  /// True while a fade-out stop is in progress.
+  bool fadingOut = false;
+
   bool showEq = true;
   bool showPlaylist = true;
 
@@ -188,7 +199,17 @@ class PlayerController extends ChangeNotifier {
   bool _hasSource = false;
   Timer? _errorTimer;
 
+  /// Multiplier applied on top of the controller volume while fading out.
+  /// Never persisted and never shown in the UI.
+  double _fadeGain = 1.0;
+  Timer? _fadeTimer;
+  int _fadeToken = 0;
+
   bool get hasSource => _hasSource;
+
+  /// Text shown on the main seven-segment timer.
+  String get timeDisplayText =>
+      timeRemaining ? fmtRemaining(position, duration) : fmtDuration(position);
 
   Track? get currentTrack =>
       (currentIndex >= 0 && currentIndex < playlist.length)
@@ -236,6 +257,7 @@ class PlayerController extends ChangeNotifier {
           0,
           LoopMode.values.length - 1,
         )];
+    timeRemaining = _prefs.getBool('timeRemaining') ?? false;
     eqEnabled = _prefs.getBool('eqEnabled') ?? true;
     eqAuto = _prefs.getBool('eqAuto') ?? false;
     preamp = _prefs.getDouble('preamp') ?? 0;
@@ -331,7 +353,9 @@ class PlayerController extends ChangeNotifier {
   void _applyVolume() {
     if (!_engineReady) return;
     final preampGain = pow(10, preamp / 20).toDouble();
-    final g = muted ? 0.0 : (volume * preampGain).clamp(0.0, 1.0).toDouble();
+    final g = muted
+        ? 0.0
+        : (volume * preampGain * _fadeGain).clamp(0.0, 1.0).toDouble();
     try {
       _soloud.setGlobalVolume(g);
     } catch (e) {
@@ -492,6 +516,17 @@ class PlayerController extends ChangeNotifier {
     _completed = true;
     _stopPosTimer();
     _handle = null;
+    _cancelFade(restoreVolume: false);
+    _fadeGain = 1.0;
+    _applyVolume();
+    if (stopAfterCurrent) {
+      stopAfterCurrent = false;
+      playing = false;
+      position = Duration.zero;
+      spectrum.reset();
+      notifyListeners();
+      return;
+    }
     if (repeat == LoopMode.one) {
       await playIndex(currentIndex);
       return;
@@ -507,6 +542,11 @@ class PlayerController extends ChangeNotifier {
     }
   }
 
+  /// Simulates the current track reaching its natural end. Exposed for tests
+  /// where the native audio engine is not bound.
+  @visibleForTesting
+  Future<void> handleTrackCompleteForTest() => _handleComplete();
+
   // ---------------------------------------------------------------------------
   // Transport
   // ---------------------------------------------------------------------------
@@ -516,6 +556,9 @@ class PlayerController extends ChangeNotifier {
     // Supersede any earlier load still in flight; only the newest request may
     // start a voice.
     final token = ++_playToken;
+    _cancelFade(restoreVolume: false);
+    _fadeGain = 1.0;
+    stopAfterCurrent = false;
     currentIndex = index;
     selected
       ..clear()
@@ -602,7 +645,12 @@ class PlayerController extends ChangeNotifier {
       if (playlist.isNotEmpty) await playIndex(0);
       return;
     }
-    if (playing) return;
+    final wasFading = fadingOut;
+    _cancelFade();
+    if (playing) {
+      if (wasFading) notifyListeners();
+      return;
+    }
     final h = _handle;
     if (!_hasSource || h == null) {
       await playIndex(currentIndex);
@@ -628,6 +676,7 @@ class PlayerController extends ChangeNotifier {
   }
 
   Future<void> pause() async {
+    _cancelFade();
     final h = _handle;
     if (h != null && _engineReady) {
       try {
@@ -648,15 +697,72 @@ class PlayerController extends ChangeNotifier {
   }
 
   Future<void> stop() async {
+    _cancelFade(restoreVolume: false);
+    stopAfterCurrent = false;
     _playToken++;
     await _stopVoice();
+    _fadeGain = 1.0;
     playing = false;
     _completed = false;
     _hasSource = false;
     position = Duration.zero;
     duration = currentTrack?.duration ?? Duration.zero;
     spectrum.reset();
+    _applyVolume();
     notifyListeners();
+  }
+
+  /// Fades the engine volume to silence over [fadeDuration], then stops.
+  ///
+  /// The ramp is applied to the engine volume only; [volume] (displayed and
+  /// persisted) is untouched, and the engine is restored to it afterwards.
+  Future<void> stopWithFade({
+    Duration fadeDuration = const Duration(seconds: 3),
+  }) async {
+    if (!playing || !_hasSource || fadeDuration <= Duration.zero) {
+      await stop();
+      return;
+    }
+    _fadeTimer?.cancel();
+    final token = ++_fadeToken;
+    fadingOut = true;
+    _fadeGain = 1.0;
+    _applyVolume();
+    const stepMs = 50;
+    var elapsedMs = 0;
+    _fadeTimer = Timer.periodic(const Duration(milliseconds: stepMs), (timer) {
+      if (_disposed || token != _fadeToken) {
+        timer.cancel();
+        return;
+      }
+      elapsedMs += stepMs;
+      final t = elapsedMs / fadeDuration.inMilliseconds;
+      if (t >= 1.0) {
+        timer.cancel();
+        _fadeTimer = null;
+        _fadeGain = 0.0;
+        _applyVolume();
+        unawaited(stop());
+        return;
+      }
+      _fadeGain = 1.0 - t;
+      _applyVolume();
+    });
+    notifyListeners();
+  }
+
+  /// Cancels an in-progress fade. Restores the engine volume immediately
+  /// unless [restoreVolume] is false (used when a voice is being torn down).
+  void _cancelFade({bool restoreVolume = true}) {
+    final wasFading = fadingOut || _fadeGain != 1.0;
+    _fadeTimer?.cancel();
+    _fadeTimer = null;
+    _fadeToken++;
+    fadingOut = false;
+    if (restoreVolume) {
+      _fadeGain = 1.0;
+      if (wasFading) _applyVolume();
+    }
   }
 
   int? _nextIndex({bool auto = false}) {
@@ -674,12 +780,14 @@ class PlayerController extends ChangeNotifier {
   }
 
   Future<void> next() async {
+    stopAfterCurrent = false;
     final i = _nextIndex();
     if (i != null) await playIndex(i);
   }
 
   Future<void> previous() async {
     if (playlist.isEmpty) return;
+    stopAfterCurrent = false;
     if (position.inSeconds > 3 && _hasSource) {
       await seek(Duration.zero);
       return;
@@ -755,6 +863,19 @@ class PlayerController extends ChangeNotifier {
 
   void toggleCrossfade() {
     crossfade = !crossfade;
+    notifyListeners();
+  }
+
+  /// Toggles the main timer between elapsed and remaining time.
+  void toggleTimeDisplay() {
+    timeRemaining = !timeRemaining;
+    _prefs.setBool('timeRemaining', timeRemaining);
+    notifyListeners();
+  }
+
+  /// Toggles stopping playback after the current track finishes.
+  void toggleStopAfterCurrent() {
+    stopAfterCurrent = !stopAfterCurrent;
     notifyListeners();
   }
 
@@ -1204,6 +1325,8 @@ class PlayerController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _playToken++;
+    _fadeTimer?.cancel();
+    _fadeTimer = null;
     _errorTimer?.cancel();
     _stopPosTimer();
     _soundSub?.cancel();

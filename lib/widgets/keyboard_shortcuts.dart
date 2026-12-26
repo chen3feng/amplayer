@@ -76,7 +76,22 @@ class _AppShortcutsState extends State<AppShortcuts> {
         const SingleActivator(LogicalKeyboardKey.keyX): () => c.playOrResume(),
         const SingleActivator(LogicalKeyboardKey.keyC): () => c.pause(),
         const SingleActivator(LogicalKeyboardKey.keyV): () => c.stop(),
+        const SingleActivator(LogicalKeyboardKey.keyV, control: true):
+            c.toggleStopAfterCurrent,
+        const SingleActivator(LogicalKeyboardKey.keyV, meta: true):
+            c.toggleStopAfterCurrent,
+        const SingleActivator(LogicalKeyboardKey.keyV, shift: true): () =>
+            c.stopWithFade(),
+        const SingleActivator(
+          LogicalKeyboardKey.keyV,
+          meta: true,
+          shift: true,
+        ): () => c.stopWithFade(),
         const SingleActivator(LogicalKeyboardKey.keyB): () => c.next(),
+        const SingleActivator(LogicalKeyboardKey.keyT, control: true):
+            c.toggleTimeDisplay,
+        const SingleActivator(LogicalKeyboardKey.keyT, meta: true):
+            c.toggleTimeDisplay,
         const SingleActivator(LogicalKeyboardKey.keyS): c.toggleShuffle,
         const SingleActivator(LogicalKeyboardKey.keyR): c.cycleRepeat,
         const SingleActivator(LogicalKeyboardKey.keyM): c.toggleMute,
@@ -86,6 +101,10 @@ class _AppShortcutsState extends State<AppShortcuts> {
             openFolderToPlaylist(context, c),
         const SingleActivator(LogicalKeyboardKey.keyJ): () =>
             showJumpToTrackDialog(context, c),
+        const SingleActivator(LogicalKeyboardKey.keyJ, control: true): () =>
+            showJumpToTimeDialog(context, c),
+        const SingleActivator(LogicalKeyboardKey.keyJ, meta: true): () =>
+            showJumpToTimeDialog(context, c),
         const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
             c.seek(c.position - const Duration(seconds: 5)),
         const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
