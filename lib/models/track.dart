@@ -1,5 +1,6 @@
 import 'package:path/path.dart' as p;
 
+import '../utils/gapless.dart';
 import '../utils/text_encoding.dart';
 
 /// Metadata read from an audio file's tags and stream headers.
@@ -14,6 +15,7 @@ class TrackMetadata {
   final int? channels;
   final int? bitDepth;
   final Duration? duration;
+  final GaplessInfo? gapless;
 
   const TrackMetadata({
     this.title,
@@ -26,6 +28,7 @@ class TrackMetadata {
     this.channels,
     this.bitDepth,
     this.duration,
+    this.gapless,
   });
 
   bool get isEmpty =>
@@ -38,7 +41,8 @@ class TrackMetadata {
       sampleRate == null &&
       channels == null &&
       bitDepth == null &&
-      duration == null;
+      duration == null &&
+      gapless == null;
 }
 
 /// A single entry in the playlist.
@@ -58,6 +62,10 @@ class Track {
   int? channels;
   int? bitDepth;
 
+  /// Encoder delay/padding metadata used to trim MP3 padding and align
+  /// gapless track transitions.
+  GaplessInfo? gapless;
+
   Track({
     required this.id,
     required this.title,
@@ -72,6 +80,7 @@ class Track {
     this.sampleRate,
     this.channels,
     this.bitDepth,
+    this.gapless,
   });
 
   String get displayTitle {
@@ -94,6 +103,7 @@ class Track {
     if (m.sampleRate != null && m.sampleRate! > 0) sampleRate = m.sampleRate;
     if (m.channels != null && m.channels! > 0) channels = m.channels;
     if (m.bitDepth != null && m.bitDepth! > 0) bitDepth = m.bitDepth;
+    if (m.gapless != null) gapless = m.gapless;
     if (m.duration != null && m.duration! > Duration.zero) duration = m.duration;
   }
 
@@ -111,6 +121,7 @@ class Track {
         if (sampleRate != null) 'sampleRate': sampleRate,
         if (channels != null) 'channels': channels,
         if (bitDepth != null) 'bitDepth': bitDepth,
+        if (gapless != null) 'gapless': gapless!.toJson(),
       };
 
   factory Track.fromJson(Map<String, dynamic> json) {
@@ -131,6 +142,7 @@ class Track {
       sampleRate: json['sampleRate'] as int?,
       channels: json['channels'] as int?,
       bitDepth: json['bitDepth'] as int?,
+      gapless: GaplessInfo.fromJson(json['gapless']),
     );
   }
 

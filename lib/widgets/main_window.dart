@@ -148,6 +148,11 @@ class MainWindow extends StatelessWidget {
       checked: c.stopAfterCurrent,
     ),
     skinMenuItem('stop_fade', 'Stop with fadeout'),
+    skinMenuItem(
+      'gapless',
+      'Gapless playback',
+      checked: c.gapless,
+    ),
     const PopupMenuDivider(height: 8),
     skinMenuItem('jump_time', 'Jump to time...'),
     const PopupMenuDivider(height: 8),
@@ -232,6 +237,9 @@ class MainWindow extends StatelessWidget {
         break;
       case 'stop_fade':
         await c.stopWithFade();
+        break;
+      case 'gapless':
+        c.toggleGapless();
         break;
       case 'jump_time':
         await showJumpToTimeDialog(context, c);

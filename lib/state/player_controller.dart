@@ -13,6 +13,7 @@ import '../models/track.dart';
 import '../skin.dart';
 import '../utils/eqf.dart';
 import '../utils/format.dart';
+import '../utils/gapless.dart';
 import '../utils/history_store.dart';
 import '../utils/metadata.dart';
 import '../utils/playlist_io.dart';
@@ -173,6 +174,10 @@ class PlayerController extends ChangeNotifier {
   bool crossfade = false;
   LoopMode repeat = LoopMode.off;
 
+  /// When true successive tracks are preloaded and scheduled sample-accurately
+  /// on the engine clock, and MP3 encoder delay/padding is trimmed.
+  bool gapless = true;
+
   /// When true the main timer shows the remaining time instead of elapsed.
   bool timeRemaining = false;
 
@@ -247,7 +252,38 @@ class PlayerController extends ChangeNotifier {
   Timer? _fadeTimer;
   int _fadeToken = 0;
 
+  // --- Gapless playback state ----------------------------------------------
+  /// The next track's preloaded source (and, when scheduled, its pending
+  /// voice handle).
+  _PendingNext? _pendingNext;
+
+  /// Monotonic id of the latest gapless arm/cancel request.
+  int _pendingGen = 0;
+
+  /// Content window of the currently active voice (delay/padding trimmed).
+  Duration _trimStart = Duration.zero;
+  Duration _trimEnd = Duration.zero;
+  Duration _contentDuration = Duration.zero;
+
+  /// Amount subtracted from SoLoud's raw voice position to get the displayed
+  /// content position.
+  Duration _positionOffset = Duration.zero;
+
+  /// Engine time at which the active voice's content (position zero) began
+  /// playing in the current uninterrupted run. Null while paused/stopped.
+  Duration? _activeStartAt;
+
+  /// Whether the active voice has an engine-clock stop scheduled (trimming its
+  /// padding and/or ending it exactly at a scheduled hand-off).
+  bool _currentStopScheduled = false;
+
+  static const Duration _farFuture = Duration(days: 3650);
+
   bool get hasSource => _hasSource;
+
+  /// Whether a next track is currently preloaded or scheduled.
+  @visibleForTesting
+  bool get hasPendingGapless => _pendingNext != null;
 
   /// Text shown on the main seven-segment timer.
   String get timeDisplayText =>
@@ -302,6 +338,7 @@ class PlayerController extends ChangeNotifier {
     balance = (_prefs.getDouble('balance') ?? 0.0).clamp(-1.0, 1.0);
     muted = _prefs.getBool('muted') ?? false;
     shuffle = _prefs.getBool('shuffle') ?? false;
+    gapless = _prefs.getBool('gapless') ?? true;
     repeat =
         LoopMode.values[(_prefs.getInt('repeat') ?? 0).clamp(
           0,
@@ -433,16 +470,24 @@ class PlayerController extends ChangeNotifier {
     }
   }
 
-  /// Applies left/right balance to the active voice.
+  /// Applies left/right balance to the active voice and any scheduled
+  /// next-track voice.
   void _applyBalance() {
-    final h = _handle;
-    if (!_engineReady || h == null || !_soloud.isInitialized) return;
-    try {
-      if (_soloud.getIsValidVoiceHandle(h)) {
-        _soloud.setPan(h, balance.clamp(-1.0, 1.0).toDouble());
+    if (!_engineReady || !_soloud.isInitialized) return;
+    final handles = <SoundHandle>{
+      ?_handle,
+      ?_pendingNext?.handle,
+    };
+    if (handles.isEmpty) return;
+    final pan = balance.clamp(-1.0, 1.0).toDouble();
+    for (final h in handles) {
+      try {
+        if (_soloud.getIsValidVoiceHandle(h)) {
+          _soloud.setPan(h, pan);
+        }
+      } catch (e) {
+        debugPrint('Balance error: $e');
       }
-    } catch (e) {
-      debugPrint('Balance error: $e');
     }
   }
 
@@ -500,13 +545,18 @@ class PlayerController extends ChangeNotifier {
 
   /// Loads a file for SoLoud, converting formats it cannot decode itself
   /// (M4A/AAC/ALAC, WMA, AIFF, ...) to WAV with the platform decoder.
-  Future<AudioSource> _loadFileSource(Track track) async {
+  Future<AudioSource> _loadFileSource(
+    Track track, {
+    AudioCancelToken? cancelToken,
+  }) async {
     final ext = p.extension(track.path).toLowerCase().replaceFirst('.', '');
     if (!needsPlatformDecode(track.path)) {
-      return _soloud.loadFile(track.path);
+      // Memory mode decodes the whole stream up front to avoid start/seek
+      // latency and gaps.
+      return _soloud.loadFile(track.path, mode: LoadMode.memory);
     }
-    final token = AudioCancelToken();
-    _decodeCancel = token;
+    final token = cancelToken ?? AudioCancelToken();
+    if (cancelToken == null) _decodeCancel = token;
     try {
       final bytes = await File(track.path).readAsBytes();
       final wav = await AudioDecoder.convertToBytes(
@@ -516,18 +566,22 @@ class PlayerController extends ChangeNotifier {
         options: const WavOptions(bitDepth: 16),
         cancelToken: token,
       );
-      return await _soloud.loadMem(track.path, wav);
+      return await _soloud.loadMem(track.path, wav, mode: LoadMode.memory);
     } finally {
-      if (identical(_decodeCancel, token)) _decodeCancel = null;
+      if (cancelToken == null && identical(_decodeCancel, token)) {
+        _decodeCancel = null;
+      }
     }
   }
 
   Future<void> _doStopVoice() async {
     _stopPosTimer();
+    _cancelPendingNext();
     _soundSub?.cancel();
     _soundSub = null;
     _decodeCancel?.cancel();
     _decodeCancel = null;
+    _resetGaplessCurrentState();
     final h = _handle;
     _handle = null;
     final s = _source;
@@ -563,11 +617,32 @@ class PlayerController extends ChangeNotifier {
   void _startPosTimer() {
     _posTimer?.cancel();
     _posTimer = Timer.periodic(const Duration(milliseconds: 200), (_) {
+      if (!_engineReady || _disposed) return;
+      // Fallback hand-off in case the queue's end event is delayed: once the
+      // engine clock reaches the scheduled boundary, the next voice is active.
+      final pending = _pendingNext;
+      if (pending != null &&
+          pending.handle != null &&
+          pending.scheduledAt != null &&
+          !pending.cancelled) {
+        try {
+          final ph = pending.handle!;
+          if (_soloud.getIsValidVoiceHandle(ph) &&
+              _soloud.getEngineTime() >= pending.scheduledAt!) {
+            _commitPendingNext(pending);
+            return;
+          }
+        } catch (_) {}
+      }
       final h = _handle;
-      if (h == null || !_engineReady || _disposed) return;
+      if (h == null) return;
       try {
         if (!_soloud.getIsValidVoiceHandle(h)) return;
-        final p = _soloud.getPosition(h);
+        final p = positionFromRaw(
+          _soloud.getPosition(h),
+          _positionOffset,
+          _contentDuration,
+        );
         if (p != position) {
           position = p;
           notifyListeners();
@@ -581,6 +656,543 @@ class PlayerController extends ChangeNotifier {
     _posTimer = null;
   }
 
+  // ---------------------------------------------------------------------------
+  // Gapless playback
+  // ---------------------------------------------------------------------------
+
+  /// The index of the track that should be preloaded next, or `null` when
+  /// gapless hand-off does not apply (disabled, stopped, last track with
+  /// repeat off, repeat-one loop, stop-after-current, shuffle-unavailable...).
+  ///
+  /// Repeat-one intentionally uses the normal completion path (restarting the
+  /// track), as does a single-entry playlist wrapping onto itself.
+  @visibleForTesting
+  int? planGaplessNextIndex() {
+    if (!gapless ||
+        stopAfterCurrent ||
+        fadingOut ||
+        !playing ||
+        !_hasSource ||
+        _completed) {
+      return null;
+    }
+    if (repeat == LoopMode.one) return null;
+    final next = _nextIndex(auto: true);
+    if (next == null || next == currentIndex) return null;
+    if (next < 0 || next >= playlist.length) return null;
+    return next;
+  }
+
+  /// Arms gapless preloading/scheduling for the next track.
+  ///
+  /// Any previously armed pending track is cancelled first, so calling this
+  /// again after a seek, resume, repeat/shuffle change or playlist edit
+  /// re-evaluates the new next track.
+  Future<void> _armGapless() async {
+    _cancelPendingNext();
+    if (!_audioBound ||
+        _disposed ||
+        !_engineReady ||
+        !_soloud.isInitialized) {
+      return;
+    }
+    final nextIdx = planGaplessNextIndex();
+    if (nextIdx == null) return;
+    final currentHandle = _handle;
+    if (currentHandle == null) return;
+    final token = _playToken;
+    final track = playlist[nextIdx];
+    if (track == currentTrack) return;
+
+    final gen = _pendingGen;
+    final p = _PendingNext(track: track);
+    _pendingNext = p;
+
+    AudioSource? loaded;
+    final needsDecode = !track.isAsset && needsPlatformDecode(track.path);
+    final decodeToken = needsDecode ? AudioCancelToken() : null;
+    p.cancelToken = decodeToken;
+    try {
+      if (track.isAsset) {
+        loaded = await _soloud.loadAsset(track.path, mode: LoadMode.memory);
+      } else {
+        loaded = await _loadFileSource(track, cancelToken: decodeToken);
+      }
+    } catch (e) {
+      debugPrint('Gapless preload error: $e');
+      decodeToken?.cancel();
+      if (_isPendingLive(p, gen, token)) {
+        _discardPending(p);
+      }
+      return;
+    }
+    if (!_isPendingLive(p, gen, token) ||
+        _disposed ||
+        !playlist.contains(track) ||
+        currentTrack == track) {
+      await _disposeSourceIfNotCurrent(loaded);
+      return;
+    }
+    p.source = loaded;
+
+    Duration rawLen;
+    try {
+      rawLen = _soloud.getLength(loaded);
+    } catch (_) {
+      rawLen = Duration.zero;
+    }
+    final effectiveLen = rawLen > Duration.zero
+        ? rawLen
+        : (track.duration ?? Duration.zero);
+    // Only trim when the engine reported the raw stream length; a Track's
+    // cached duration may already have been trimmed by metadata probing.
+    // LAME-tagged MP3s are already trimmed by flutter_soloud's dr_mp3 decoder.
+    final trim = rawLen > Duration.zero
+        ? playbackTrimForLength(track.gapless, rawLen)
+        : GaplessTrim.none(effectiveLen);
+    p.trimStart = trim.trimStart;
+    p.trimEnd = trim.trimEnd;
+    p.contentDuration = trim.content;
+
+    final Duration now;
+    final Duration boundary;
+    try {
+      now = _soloud.getEngineTime();
+      final startAt = _activeStartAt;
+      Duration? b;
+      if (startAt != null) {
+        // The engine-clock end of the active content window. This is exact
+        // for a voice that was itself started via playScheduled, because its
+        // start time is known on the engine clock.
+        final end = startAt + _contentDuration;
+        final remaining = end - now;
+        if (remaining > Duration.zero &&
+            remaining >= const Duration(milliseconds: 60)) {
+          b = end;
+        }
+      } else {
+        final rawPos = _soloud.getPosition(currentHandle);
+        final elapsed = positionFromRaw(
+          rawPos,
+          _positionOffset,
+          _contentDuration,
+        );
+        b = scheduledBoundary(
+          engineNow: now,
+          elapsed: elapsed,
+          contentDuration: _contentDuration,
+        );
+      }
+      if (b == null) {
+        // Too close to the end (or timing unknown): keep the loaded source as
+        // an event-driven fallback so it still starts without a decode pause.
+        return;
+      }
+      boundary = b;
+    } catch (e) {
+      debugPrint('Gapless timing error: $e');
+      return;
+    }
+
+    final source = loaded;
+    final sub = source.soundEvents.listen(
+      (e) => _onSoundEvent(source, e, token),
+    );
+    SoundHandle? nextHandle;
+    try {
+      nextHandle = _soloud.playScheduled(
+        source,
+        boundary,
+        pan: balance.clamp(-1.0, 1.0).toDouble(),
+      );
+      if (nextHandle.isError || !_soloud.getIsValidVoiceHandle(nextHandle)) {
+        throw StateError('playScheduled returned an invalid handle');
+      }
+      if (trim.trimStart > Duration.zero) {
+        // Seek the still-waiting scheduled voice so it starts at the first
+        // audible sample once the scheduled delay elapses.
+        _soloud.seek(nextHandle, trim.trimStart);
+      }
+      if (trim.trimEnd > Duration.zero && trim.content > Duration.zero) {
+        _soloud.stopScheduled(nextHandle, boundary + trim.content);
+        p.stopScheduled = true;
+      }
+      // Schedule the cut of the current voice last: if any earlier native
+      // call failed, the current track continues to its natural end and the
+      // catch below can fall back cleanly.
+      _soloud.stopScheduled(currentHandle, boundary);
+      _currentStopScheduled = true;
+    } catch (e) {
+      debugPrint('Gapless scheduling error: $e');
+      p.stopScheduled = false;
+      try {
+        await sub.cancel();
+      } catch (_) {}
+      if (nextHandle != null && !nextHandle.isError) {
+        try {
+          if (_soloud.getIsValidVoiceHandle(nextHandle)) {
+            await _soloud.stop(nextHandle);
+          }
+        } catch (_) {}
+      }
+      // Keep the preloaded source: the normal end-of-track path uses it via
+      // the event-driven fallback instead of reloading from disk.
+      return;
+    }
+
+    if (!_isPendingLive(p, gen, token)) {
+      try {
+        await sub.cancel();
+      } catch (_) {}
+      if (!nextHandle.isError) {
+        try {
+          if (_soloud.getIsValidVoiceHandle(nextHandle)) {
+            await _soloud.stop(nextHandle);
+          }
+        } catch (_) {}
+      }
+      await _disposeSourceIfNotCurrent(source);
+      return;
+    }
+    p.handle = nextHandle;
+    p.sub = sub;
+    p.scheduledAt = boundary;
+    p.wait = boundary - now;
+  }
+
+  void _refreshGapless() => unawaited(_armGapless());
+
+  /// Arms a lightweight pending-next entry without touching the audio engine.
+  /// Only for tests running with `bindAudio: false`.
+  @visibleForTesting
+  void debugArmPendingNextForTest() {
+    _cancelPendingNext();
+    if (_audioBound || _disposed) return;
+    final next = planGaplessNextIndex();
+    if (next != null) {
+      _pendingNext = _PendingNext(track: playlist[next]);
+    }
+  }
+
+  bool _isPendingLive(_PendingNext p, int gen, int token) =>
+      !_disposed &&
+      identical(_pendingNext, p) &&
+      !p.cancelled &&
+      gen == _pendingGen &&
+      token == _playToken;
+
+  void _cancelPendingNext() {
+    _pendingGen++;
+    final p = _pendingNext;
+    if (p != null) {
+      _discardPending(p, stopHandle: true);
+    }
+  }
+
+  void _discardPending(
+    _PendingNext p, {
+    bool stopHandle = false,
+    bool disposeSource = true,
+  }) {
+    if (identical(_pendingNext, p)) _pendingNext = null;
+    if (p.cancelled) return;
+    p.cancelled = true;
+    final sub = p.sub;
+    final handle = p.handle;
+    final source = p.source;
+    final decodeToken = p.cancelToken;
+    p.sub = null;
+    p.handle = null;
+    p.source = null;
+    p.cancelToken = null;
+    p.stopScheduled = false;
+    decodeToken?.cancel();
+    unawaited(
+      _cleanupDetached(
+        sub: sub,
+        handle: handle,
+        source: source,
+        stopHandle: stopHandle,
+        disposeSource: disposeSource,
+      ),
+    );
+  }
+
+  Future<void> _cleanupDetached({
+    StreamSubscription<StreamSoundEvent>? sub,
+    SoundHandle? handle,
+    AudioSource? source,
+    required bool stopHandle,
+    required bool disposeSource,
+  }) async {
+    Future<void>? stopFuture;
+    if (stopHandle &&
+        handle != null &&
+        _engineReady &&
+        _soloud.isInitialized) {
+      try {
+        if (_soloud.getIsValidVoiceHandle(handle)) {
+          // Invoking stop() issues the native stop synchronously before its
+          // first await, so the pending voice is silenced immediately.
+          stopFuture = _soloud.stop(handle);
+        }
+      } catch (_) {}
+    }
+    if (handle != null) _liveHandles.remove(handle);
+    try {
+      await sub?.cancel();
+    } catch (_) {}
+    if (stopFuture != null) {
+      try {
+        await stopFuture;
+      } catch (_) {}
+    }
+    if (disposeSource && source != null) {
+      await _disposeSourceIfNotCurrent(source);
+    }
+  }
+
+  Future<void> _disposeSourceIfNotCurrent(AudioSource source) async {
+    if (!_engineReady || !_soloud.isInitialized) return;
+    final current = _source;
+    if (current != null && current.soundHash == source.soundHash) return;
+    try {
+      if (_soloud.isValidAudioSource(source)) {
+        await _soloud.disposeSource(source);
+      }
+    } catch (_) {}
+  }
+
+  void _detachPendingForFallback(_PendingNext p) {
+    if (identical(_pendingNext, p)) _pendingNext = null;
+    p.cancelled = true;
+    p.cancelToken = null;
+    final sub = p.sub;
+    p.sub = null;
+    p.handle = null;
+    p.source = null;
+    sub?.cancel();
+  }
+
+  void _resetGaplessCurrentState() {
+    _trimStart = Duration.zero;
+    _trimEnd = Duration.zero;
+    _contentDuration = Duration.zero;
+    _positionOffset = Duration.zero;
+    _activeStartAt = null;
+    _currentStopScheduled = false;
+  }
+
+  Duration? _engineNowOrNull() {
+    try {
+      if (_engineReady && _soloud.isInitialized) return _soloud.getEngineTime();
+    } catch (_) {}
+    return null;
+  }
+
+  /// Schedules a sample-accurate stop for the active voice at the end of its
+  /// audible content (trims MP3 trailing padding).
+  void _scheduleCurrentTrimStop() {
+    if (!gapless ||
+        !_audioBound ||
+        !_engineReady ||
+        !_soloud.isInitialized ||
+        _disposed) {
+      return;
+    }
+    if (_trimEnd <= Duration.zero) return;
+    final h = _handle;
+    if (h == null || !_hasSource) return;
+    try {
+      if (!_soloud.getIsValidVoiceHandle(h)) return;
+      final now = _soloud.getEngineTime();
+      final startAt = _activeStartAt;
+      final Duration? boundary;
+      if (startAt != null) {
+        boundary = startAt + _contentDuration;
+      } else {
+        final elapsed = positionFromRaw(
+          _soloud.getPosition(h),
+          _positionOffset,
+          _contentDuration,
+        );
+        boundary = scheduledBoundary(
+          engineNow: now,
+          elapsed: elapsed,
+          contentDuration: _contentDuration,
+          minLead: Duration.zero,
+        );
+      }
+      if (boundary == null) return;
+      _soloud.stopScheduled(h, boundary);
+      _currentStopScheduled = true;
+    } catch (e) {
+      debugPrint('Gapless trim error: $e');
+    }
+  }
+
+  /// Removes any scheduled stop on the active voice without stopping it now.
+  /// (A far-future stop leaves natural end-of-stream detection intact.)
+  void _clearCurrentScheduledStop() {
+    if (!_currentStopScheduled) return;
+    _currentStopScheduled = false;
+    final h = _handle;
+    if (h == null || !_engineReady || !_soloud.isInitialized) return;
+    try {
+      if (_soloud.getIsValidVoiceHandle(h)) {
+        _soloud.stopScheduled(h, _soloud.getEngineTime() + _farFuture);
+      }
+    } catch (_) {}
+  }
+
+  void _onSoundEvent(AudioSource source, StreamSoundEvent e, int token) {
+    if (e.event != SoundEventType.handleIsNoMoreValid) return;
+    _liveHandles.remove(e.handle);
+    if (_disposed || token != _playToken) return;
+    final p = _pendingNext;
+    if (p != null && !p.cancelled) {
+      if (p.handle == e.handle) {
+        // The preloaded/scheduled voice died before taking over. Drop it and
+        // let the current track finish through the normal path.
+        _discardPending(p, disposeSource: true);
+        return;
+      }
+      if (e.handle == _handle && p.handle != null && p.source != null) {
+        var ready = false;
+        try {
+          ready = _soloud.getIsValidVoiceHandle(p.handle!);
+        } catch (_) {}
+        if (ready) {
+          var atHandOff = true;
+          final scheduledAt = p.scheduledAt;
+          final now = _engineNowOrNull();
+          if (scheduledAt != null &&
+              now != null &&
+              now + const Duration(milliseconds: 100) < scheduledAt) {
+            atHandOff = false;
+          }
+          if (atHandOff) {
+            _commitPendingNext(p);
+            return;
+          }
+          // The current voice ended before the scheduled hand-off. Start the
+          // preloaded source now through the event-driven path instead of
+          // leaving silence until the scheduled time.
+          final nextIdx = playlist.indexOf(p.track);
+          final nextSource = p.source!;
+          final pendingHandle = p.handle!;
+          final pendingSub = p.sub;
+          final pendingDecode = p.cancelToken;
+          if (identical(_pendingNext, p)) _pendingNext = null;
+          p.cancelled = true;
+          p.sub = null;
+          p.handle = null;
+          p.source = null;
+          p.cancelToken = null;
+          pendingDecode?.cancel();
+          unawaited(
+            _cleanupDetached(
+              sub: pendingSub,
+              handle: pendingHandle,
+              source: null,
+              stopHandle: true,
+              disposeSource: false,
+            ),
+          );
+          _handle = null;
+          if (nextIdx >= 0 && nextIdx != currentIndex) {
+            unawaited(_playIndex(nextIdx, preloadedSource: nextSource));
+          } else {
+            unawaited(_cleanupDetached(
+              sub: null,
+              handle: null,
+              source: nextSource,
+              stopHandle: false,
+              disposeSource: true,
+            ));
+            unawaited(_handleComplete());
+          }
+          return;
+        }
+      }
+    }
+    if (e.handle == _handle) {
+      _handle = null;
+      unawaited(_handleComplete());
+    }
+  }
+
+  /// Switches controller state to the scheduled next voice at the hand-off.
+  void _commitPendingNext(_PendingNext p) {
+    if (!identical(_pendingNext, p) || p.cancelled) return;
+    final handle = p.handle;
+    final source = p.source;
+    if (handle == null || source == null) return;
+    final idx = playlist.indexOf(p.track);
+    if (idx < 0) {
+      _discardPending(p, stopHandle: true, disposeSource: true);
+      _handle = null;
+      unawaited(_handleComplete());
+      return;
+    }
+
+    _pendingNext = null;
+    p.cancelled = true;
+    final nextSub = p.sub;
+    final oldHandle = _handle;
+    final oldSource = _source;
+    final oldSub = _soundSub;
+    p.sub = null;
+    p.handle = null;
+    p.source = null;
+    p.cancelToken = null;
+
+    _soundSub = nextSub;
+    _handle = handle;
+    _source = source;
+    if (oldHandle != null) _liveHandles.remove(oldHandle);
+    _liveHandles.add(handle);
+    currentIndex = idx;
+    selected
+      ..clear()
+      ..add(idx);
+    _completed = false;
+    _hasSource = true;
+    playing = true;
+    _trimStart = p.trimStart;
+    _trimEnd = p.trimEnd;
+    _contentDuration = p.contentDuration;
+    _positionOffset = playbackPositionOffset(
+      trimStart: p.trimStart,
+      scheduledWait: p.wait,
+    );
+    // The pending voice was started with playScheduled at a known engine
+    // clock time, so its content began exactly at p.scheduledAt.
+    _activeStartAt = p.scheduledAt;
+    _currentStopScheduled = p.stopScheduled;
+    try {
+      position = positionFromRaw(
+        _soloud.getPosition(handle),
+        _positionOffset,
+        _contentDuration,
+      );
+    } catch (_) {
+      position = Duration.zero;
+    }
+    duration = p.contentDuration;
+    final track = p.track;
+    if (track.duration != duration) track.duration = duration;
+    _applyBalance();
+    oldSub?.cancel();
+    if (oldSource != null && oldSource.soundHash != source.soundHash) {
+      unawaited(_disposeSourceIfNotCurrent(oldSource));
+    }
+    _recordHistory(track);
+    _savePlaylist();
+    notifyListeners();
+    unawaited(_armGapless());
+  }
+
   Future<void> _handleComplete() async {
     if (_completed || _disposed) return;
     _completed = true;
@@ -590,6 +1202,8 @@ class PlayerController extends ChangeNotifier {
     _fadeGain = 1.0;
     _applyVolume();
     if (stopAfterCurrent) {
+      _cancelPendingNext();
+      _resetGaplessCurrentState();
       stopAfterCurrent = false;
       playing = false;
       position = Duration.zero;
@@ -598,12 +1212,35 @@ class PlayerController extends ChangeNotifier {
       return;
     }
     if (repeat == LoopMode.one) {
+      _cancelPendingNext();
+      _resetGaplessCurrentState();
       await playIndex(currentIndex);
       return;
     }
-    final nextIdx = _nextIndex(auto: true);
+    final p = _pendingNext;
+    int? nextIdx;
+    AudioSource? preloaded;
+    if (p != null && !p.cancelled) {
+      final idx = playlist.indexOf(p.track);
+      if (p.handle == null &&
+          p.source != null &&
+          idx >= 0 &&
+          idx != currentIndex) {
+        // Event-driven fallback: reuse the preloaded source.
+        nextIdx = idx;
+        preloaded = p.source;
+        _detachPendingForFallback(p);
+      } else {
+        _cancelPendingNext();
+        if (idx >= 0 && idx != currentIndex) {
+          nextIdx = idx;
+        }
+      }
+    }
+    nextIdx ??= _nextIndex(auto: true);
+    _resetGaplessCurrentState();
     if (nextIdx != null) {
-      await playIndex(nextIdx);
+      await _playIndex(nextIdx, preloadedSource: preloaded);
     } else {
       playing = false;
       position = Duration.zero;
@@ -621,11 +1258,17 @@ class PlayerController extends ChangeNotifier {
   // Transport
   // ---------------------------------------------------------------------------
 
-  Future<void> playIndex(int index) async {
+  Future<void> playIndex(int index) => _playIndex(index);
+
+  Future<void> _playIndex(
+    int index, {
+    AudioSource? preloadedSource,
+  }) async {
     if (index < 0 || index >= playlist.length) return;
     // Supersede any earlier load still in flight; only the newest request may
     // start a voice.
     final token = ++_playToken;
+    _cancelPendingNext();
     _cancelFade(restoreVolume: false);
     _fadeGain = 1.0;
     stopAfterCurrent = false;
@@ -638,6 +1281,7 @@ class PlayerController extends ChangeNotifier {
     final track = playlist[index];
     if (!_audioBound) {
       // Widget tests / previews run without the native audio engine.
+      _resetGaplessCurrentState();
       _hasSource = true;
       playing = true;
       position = Duration.zero;
@@ -648,8 +1292,16 @@ class PlayerController extends ChangeNotifier {
       return;
     }
     final ok = await _ensureEngine();
-    if (_disposed || token != _playToken) return;
+    if (_disposed || token != _playToken) {
+      if (preloadedSource != null) {
+        await _disposeSourceIfNotCurrent(preloadedSource);
+      }
+      return;
+    }
     if (!ok) {
+      if (preloadedSource != null) {
+        await _disposeSourceIfNotCurrent(preloadedSource);
+      }
       playing = false;
       _hasSource = false;
       _setError('Audio engine unavailable');
@@ -659,37 +1311,92 @@ class PlayerController extends ChangeNotifier {
     }
     try {
       await _stopVoice();
-      if (_disposed || token != _playToken) return;
-      final source = track.isAsset
-          ? await _soloud.loadAsset(track.path)
-          : await _loadFileSource(track);
+      if (_disposed || token != _playToken) {
+        if (preloadedSource != null) {
+          await _disposeSourceIfNotCurrent(preloadedSource);
+        }
+        return;
+      }
+      AudioSource? picked;
+      final pre = preloadedSource;
+      preloadedSource = null;
+      if (pre != null) {
+        if (_soloud.isValidAudioSource(pre)) {
+          picked = pre;
+        } else {
+          await _disposeSourceIfNotCurrent(pre);
+        }
+      }
+      final AudioSource source = picked ??
+          (track.isAsset
+              ? await _soloud.loadAsset(track.path, mode: LoadMode.memory)
+              : await _loadFileSource(track));
       if (_disposed || token != _playToken) {
         try {
           await _soloud.disposeSource(source);
         } catch (_) {}
         return;
       }
+
+      Duration rawLen;
+      try {
+        rawLen = _soloud.getLength(source);
+      } catch (_) {
+        rawLen = Duration.zero;
+      }
+      final effectiveLen = rawLen > Duration.zero
+          ? rawLen
+          : (track.duration ?? Duration.zero);
+      final trim = gapless && rawLen > Duration.zero
+          ? playbackTrimForLength(track.gapless, rawLen)
+          : GaplessTrim.none(effectiveLen);
+      var trimStart = trim.trimStart;
+      var content = trim.content;
+
       _source = source;
-      _soundSub = source.soundEvents.listen((e) {
-        if (e.event != SoundEventType.handleIsNoMoreValid) return;
-        _liveHandles.remove(e.handle);
-        if (e.handle == _handle) {
-          _handle = null;
-          unawaited(_handleComplete());
+      _soundSub = source.soundEvents.listen(
+        (e) => _onSoundEvent(source, e, token),
+      );
+      SoundHandle handle;
+      Duration? startAt;
+      if (trimStart > Duration.zero) {
+        // Start paused and seek past encoder delay so no pre-roll leaks out.
+        handle = _soloud.play(source, paused: true);
+        try {
+          _soloud.seek(handle, trimStart);
+        } catch (_) {
+          // Cannot seek this source: keep the pre-roll and only trim padding.
+          trimStart = Duration.zero;
+          if (rawLen > Duration.zero) {
+            content = rawLen - trim.trimEnd;
+            if (content <= Duration.zero) content = rawLen;
+          }
         }
-      });
-      final handle = _soloud.play(source);
+        // Read the engine clock before unpausing: if a mixer buffer runs
+        // before the voice actually starts, this is only early (a safe small
+        // tail cut), never late.
+        startAt = _engineNowOrNull();
+        _soloud.setPause(handle, false);
+      } else {
+        startAt = _engineNowOrNull();
+        handle = _soloud.play(source);
+      }
       _handle = handle;
       _liveHandles.add(handle);
       _hasSource = true;
       playing = true;
       position = Duration.zero;
       spectrum.reset();
-      final len = _soloud.getLength(source);
-      if (len > Duration.zero) {
-        duration = len;
-        if (track.duration != len) {
-          track.duration = len;
+      _trimStart = trimStart;
+      _trimEnd = trim.trimEnd;
+      _contentDuration = content;
+      _positionOffset = trimStart;
+      _activeStartAt = startAt;
+      _currentStopScheduled = false;
+      if (rawLen > Duration.zero) {
+        duration = content;
+        if (track.duration != content) {
+          track.duration = content;
           _savePlaylist();
         }
       } else {
@@ -697,6 +1404,7 @@ class PlayerController extends ChangeNotifier {
       }
       _applyVolume();
       _applyBalance();
+      _scheduleCurrentTrimStop();
       _startPosTimer();
     } catch (e) {
       debugPrint('Playback error: $e');
@@ -704,6 +1412,7 @@ class PlayerController extends ChangeNotifier {
       playing = false;
       _hasSource = false;
       _handle = null;
+      _resetGaplessCurrentState();
       _setError('Cannot play: ${track.displayTitle}');
     }
     if (_disposed || token != _playToken) return;
@@ -711,6 +1420,7 @@ class PlayerController extends ChangeNotifier {
     if (playing) _recordHistory(track);
     _savePlaylist();
     notifyListeners();
+    if (playing) unawaited(_armGapless());
   }
 
   Future<void> playOrResume() async {
@@ -721,7 +1431,11 @@ class PlayerController extends ChangeNotifier {
     final wasFading = fadingOut;
     _cancelFade();
     if (playing) {
-      if (wasFading) notifyListeners();
+      if (wasFading) {
+        // stopWithFade cancelled any pending hand-off; re-arm it.
+        unawaited(_armGapless());
+        notifyListeners();
+      }
       return;
     }
     final h = _handle;
@@ -739,9 +1453,25 @@ class PlayerController extends ChangeNotifier {
         await playIndex(currentIndex);
         return;
       }
+      var pausedPos = position;
+      try {
+        pausedPos = positionFromRaw(
+          _soloud.getPosition(h),
+          _positionOffset,
+          _contentDuration,
+        );
+      } catch (_) {}
+      final startAt = _engineNowOrNull();
       _soloud.setPause(h, false);
+      // Content resumes at pausedPos from this engine-clock instant; reading
+      // the clock first keeps the estimate early at worst (never late).
+      if (startAt != null) {
+        _activeStartAt = startAt - pausedPos;
+      }
       playing = true;
+      _scheduleCurrentTrimStop();
       _startPosTimer();
+      unawaited(_armGapless());
     } catch (_) {
       await playIndex(currentIndex);
     }
@@ -750,12 +1480,16 @@ class PlayerController extends ChangeNotifier {
 
   Future<void> pause() async {
     _cancelFade();
+    // A scheduled next voice keeps counting down while the current one is
+    // paused, so cancel it and re-arm relative to the resumed position later.
+    _cancelPendingNext();
     final h = _handle;
     if (h != null && _engineReady) {
       try {
         if (_soloud.getIsValidVoiceHandle(h)) _soloud.setPause(h, true);
       } catch (_) {}
     }
+    _activeStartAt = null;
     playing = false;
     spectrum.reset();
     notifyListeners();
@@ -773,8 +1507,10 @@ class PlayerController extends ChangeNotifier {
     _cancelFade(restoreVolume: false);
     stopAfterCurrent = false;
     _playToken++;
+    _cancelPendingNext();
     await _stopVoice();
     _fadeGain = 1.0;
+    _resetGaplessCurrentState();
     playing = false;
     _completed = false;
     _hasSource = false;
@@ -796,6 +1532,8 @@ class PlayerController extends ChangeNotifier {
       await stop();
       return;
     }
+    // Stopping with a fadeout must not hand off to a scheduled next track.
+    _cancelPendingNext();
     _fadeTimer?.cancel();
     final token = ++_fadeToken;
     fadingOut = true;
@@ -883,12 +1621,29 @@ class PlayerController extends ChangeNotifier {
     );
     position = clamped;
     notifyListeners();
+    // The pending hand-off was scheduled for the old end position.
+    _cancelPendingNext();
     final h = _handle;
+    _clearCurrentScheduledStop();
+    // Read the engine clock before seeking: the new position starts playing
+    // from the next mixer buffer, so this stays early (never late).
+    final startAt = playing ? _engineNowOrNull() : null;
     if (h != null && _engineReady && _soloud.getIsValidVoiceHandle(h)) {
       try {
-        _soloud.seek(h, clamped);
-      } catch (_) {}
+        _soloud.seek(h, clamped + _trimStart);
+        _positionOffset = _trimStart;
+        _activeStartAt = playing && startAt != null
+            ? startAt - clamped
+            : null;
+      } catch (_) {
+        _activeStartAt = null;
+      }
+      if (playing) _scheduleCurrentTrimStop();
+    } else {
+      _positionOffset = _trimStart;
+      _activeStartAt = null;
     }
+    if (_audioBound) unawaited(_armGapless());
   }
 
   Future<void> seekFraction(double f) async {
@@ -925,12 +1680,27 @@ class PlayerController extends ChangeNotifier {
   void toggleShuffle() {
     shuffle = !shuffle;
     _prefs.setBool('shuffle', shuffle);
+    _refreshGapless();
     notifyListeners();
   }
 
   void cycleRepeat() {
     repeat = LoopMode.values[(repeat.index + 1) % LoopMode.values.length];
     _prefs.setInt('repeat', repeat.index);
+    _refreshGapless();
+    notifyListeners();
+  }
+
+  /// Enables or disables gapless hand-off and encoder delay/padding trimming.
+  void toggleGapless() {
+    gapless = !gapless;
+    _prefs.setBool('gapless', gapless);
+    if (!gapless) {
+      _cancelPendingNext();
+    } else {
+      _refreshGapless();
+      _scheduleCurrentTrimStop();
+    }
     notifyListeners();
   }
 
@@ -949,6 +1719,11 @@ class PlayerController extends ChangeNotifier {
   /// Toggles stopping playback after the current track finishes.
   void toggleStopAfterCurrent() {
     stopAfterCurrent = !stopAfterCurrent;
+    if (stopAfterCurrent) {
+      _cancelPendingNext();
+    } else {
+      _refreshGapless();
+    }
     notifyListeners();
   }
 
@@ -1062,6 +1837,7 @@ class PlayerController extends ChangeNotifier {
         ..add(0);
     }
     if (added.isNotEmpty) {
+      _refreshGapless();
       _savePlaylist();
       notifyListeners();
       if (toProbe.isNotEmpty) unawaited(_probeMetadata(toProbe));
@@ -1134,12 +1910,14 @@ class PlayerController extends ChangeNotifier {
         for (final t in selectedTracks)
           if (playlist.contains(t)) playlist.indexOf(t),
       ]);
+    _refreshGapless();
     _savePlaylist();
     notifyListeners();
   }
 
   void removeSelected() {
     if (selected.isEmpty || playlist.isEmpty) return;
+    _cancelPendingNext();
     final current = currentTrack;
     final removingCurrent =
         currentIndex >= 0 && selected.contains(currentIndex);
@@ -1161,6 +1939,7 @@ class PlayerController extends ChangeNotifier {
       final idx = current == null ? -1 : playlist.indexOf(current);
       currentIndex = idx;
       if (currentIndex >= 0) selected.add(currentIndex);
+      _refreshGapless();
     }
     _savePlaylist();
     notifyListeners();
@@ -1244,6 +2023,7 @@ class PlayerController extends ChangeNotifier {
           if (entries[i].sel) i,
       ]);
     currentIndex = current == null ? -1 : playlist.indexOf(current);
+    _refreshGapless();
     _savePlaylist();
     notifyListeners();
   }
@@ -1286,6 +2066,7 @@ class PlayerController extends ChangeNotifier {
     selected
       ..clear()
       ..addAll([if (currentIndex >= 0) currentIndex]);
+    _refreshGapless();
     _savePlaylist();
     notifyListeners();
   }
@@ -1298,6 +2079,7 @@ class PlayerController extends ChangeNotifier {
     selected
       ..clear()
       ..addAll([if (currentIndex >= 0) currentIndex]);
+    _refreshGapless();
     _savePlaylist();
     notifyListeners();
   }
@@ -1322,6 +2104,7 @@ class PlayerController extends ChangeNotifier {
           if (playlist.contains(t)) playlist.indexOf(t),
       ]);
     if (selected.isEmpty && currentIndex >= 0) selected.add(currentIndex);
+    _refreshGapless();
     _savePlaylist();
     notifyListeners();
   }
@@ -1334,6 +2117,7 @@ class PlayerController extends ChangeNotifier {
         if (selected.contains(i)) playlist[i],
     ];
     if (keep.isEmpty || keep.length == playlist.length) return 0;
+    _cancelPendingNext();
     final removed = playlist.length - keep.length;
     final current = currentTrack;
     playlist
@@ -1345,6 +2129,7 @@ class PlayerController extends ChangeNotifier {
       selected
         ..clear()
         ..add(currentIndex);
+      _refreshGapless();
     } else {
       currentIndex = 0;
       selected
@@ -1387,6 +2172,7 @@ class PlayerController extends ChangeNotifier {
   int removeMissingFiles() {
     final dead = missingFileIndices();
     if (dead.isEmpty) return 0;
+    _cancelPendingNext();
     final deadSet = dead.toSet();
     final current = currentTrack;
     final removingCurrent = currentIndex >= 0 && deadSet.contains(currentIndex);
@@ -1421,6 +2207,7 @@ class PlayerController extends ChangeNotifier {
             if (playlist.contains(t)) playlist.indexOf(t),
         ]);
       if (selected.isEmpty && currentIndex >= 0) selected.add(currentIndex);
+      _refreshGapless();
     }
     _savePlaylist();
     notifyListeners();
@@ -1439,6 +2226,8 @@ class PlayerController extends ChangeNotifier {
 
   void _resetPlayback() {
     _playToken++;
+    _cancelPendingNext();
+    _resetGaplessCurrentState();
     playing = false;
     position = Duration.zero;
     duration = Duration.zero;
@@ -1504,6 +2293,7 @@ class PlayerController extends ChangeNotifier {
         isAsset: HistoryStore.isAssetPath(path),
       ),
     );
+    _refreshGapless();
     _savePlaylist();
     notifyListeners();
     return true;
@@ -1744,6 +2534,7 @@ class PlayerController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _playToken++;
+    _cancelPendingNext();
     _fadeTimer?.cancel();
     _fadeTimer = null;
     _errorTimer?.cancel();
@@ -1755,4 +2546,28 @@ class PlayerController extends ChangeNotifier {
     if (_engineReady) unawaited(_stopVoice());
     super.dispose();
   }
+}
+
+/// Preloaded/scheduled next-track voice managed by [PlayerController].
+class _PendingNext {
+  _PendingNext({required this.track});
+
+  final Track track;
+  AudioSource? source;
+  SoundHandle? handle;
+  StreamSubscription<StreamSoundEvent>? sub;
+  AudioCancelToken? cancelToken;
+  Duration trimStart = Duration.zero;
+  Duration trimEnd = Duration.zero;
+  Duration contentDuration = Duration.zero;
+
+  /// Absolute engine time at which the scheduled voice starts, once scheduled.
+  Duration? scheduledAt;
+
+  /// Engine time between the scheduling call and [scheduledAt].
+  Duration wait = Duration.zero;
+
+  /// Whether a padding-trimming stop was scheduled on [handle].
+  bool stopScheduled = false;
+  bool cancelled = false;
 }
