@@ -1082,6 +1082,149 @@ class _DeleteEqPresetDialog extends StatelessWidget {
   }
 }
 
+/// Skinned EQ preset picker opened from the Equalizer window (`S`).
+Future<void> showEqPresetsDialog(BuildContext context, PlayerController c) {
+  return showDialog<void>(
+    context: context,
+    barrierColor: const Color(0xAA000000),
+    builder: (ctx) => AnimatedBuilder(
+      animation: c,
+      builder: (ctx, _) => _EqPresetsDialog(c: c),
+    ),
+  );
+}
+
+class _EqPresetsDialog extends StatelessWidget {
+  final PlayerController c;
+
+  const _EqPresetsDialog({required this.c});
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = <({String name, bool user})>[
+      for (final p in kEqPresets) (name: p.name, user: false),
+      for (final p in c.userPresets) (name: p.name, user: true),
+    ];
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      insetPadding: const EdgeInsets.all(20),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: WinampWindow(
+          title: 'EQ PRESETS',
+          showGrip: true,
+          leading: [
+            Padding(
+              padding: const EdgeInsets.only(right: 2),
+              child: SkinButton(
+                width: 26,
+                height: 26,
+                child: const SkinIcon(SkinIconType.window, size: 14),
+              ),
+            ),
+          ],
+          trailing: [
+            titleButton(
+              SkinIconType.close,
+              () => Navigator.of(context).pop(),
+              tooltip: 'Close',
+            ),
+          ],
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(8, 8, 8, 10),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  constraints: const BoxConstraints(maxHeight: 320),
+                  decoration: insetDecoration(color: Skin.insetFill),
+                  clipBehavior: Clip.antiAlias,
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    padding: EdgeInsets.zero,
+                    itemExtent: 32,
+                    itemCount: rows.length,
+                    itemBuilder: (_, i) {
+                      final row = rows[i];
+                      final isCur = row.name == c.eqPresetName;
+                      return GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () {
+                          if (row.user) {
+                            c.applyUserPreset(row.name);
+                          } else {
+                            c.applyPreset(row.name);
+                          }
+                          Navigator.of(context).pop();
+                        },
+                        child: Container(
+                          color: isCur
+                              ? Skin.selectionOverlay
+                              : Colors.transparent,
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          child: Row(
+                            children: [
+                              SizedBox(
+                                width: 20,
+                                child: isCur
+                                    ? Text(
+                                        '•',
+                                        style: TextStyle(
+                                          color: Skin.gold,
+                                          fontSize: 18,
+                                          height: 1.0,
+                                        ),
+                                      )
+                                    : null,
+                              ),
+                              Expanded(
+                                child: Text(
+                                  row.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontFamily: 'BarlowSemiCondensed',
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w600,
+                                    color: isCur
+                                        ? Skin.selectionText
+                                        : Skin.textLight,
+                                  ),
+                                ),
+                              ),
+                              if (row.user)
+                                Text(
+                                  'USER',
+                                  style: TextStyle(
+                                    fontFamily: 'BarlowSemiCondensed',
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: Skin.teal,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: 8),
+                SkinButton(
+                  width: 80,
+                  height: 30,
+                  onTap: () => Navigator.of(context).pop(),
+                  child: Text('Close', style: SkinText.button(14)),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Skinned About dialog.
 Future<void> showAbout(BuildContext context) {
   return showDialog<void>(
@@ -1936,6 +2079,14 @@ const List<(String, String)> _shortcutHelp = [
   ('M', 'Mute / unmute'),
   ('← / →', 'Seek back / forward 5 seconds'),
   ('↑ / ↓', 'Volume up / down 5%'),
+  ('Numpad 5', 'Play / resume'),
+  ('Numpad 4 / 6', 'Previous / next track'),
+  ('Numpad 1 / 3', 'Jump 10 tracks back / forward'),
+  ('Numpad 7 / 9', 'Rewind / fast-forward 5 seconds'),
+  ('Numpad 8 / 2', 'Volume up / down 5%'),
+  ('Numpad 0', 'Open files and play'),
+  ('Numpad .', 'Jump to track'),
+  ('Ctrl/Cmd+Numpad 0', 'Add directory'),
   ('L', 'Open files and play'),
   ('Shift+L', 'Open folder'),
   ('J', 'Jump to track'),
@@ -1965,6 +2116,14 @@ const List<(String, String)> _shortcutHelp = [
   ('Alt+E', 'Toggle Equalizer'),
   ('Alt+G', 'Toggle Playlist Editor'),
   ('Alt+L', 'Show all panels'),
+  ('Alt+S', 'Cycle theme (Original / Bento / Modern)'),
+  ('EQ focused: 1–0', 'Raise EQ band 1–10 by 1 dB'),
+  ('EQ focused: Q–P', 'Lower EQ band 1–10 by 1 dB'),
+  ('EQ focused: `', 'Raise preamp by 1 dB'),
+  ('EQ focused: Tab', 'Lower preamp by 1 dB'),
+  ('EQ focused: N', 'Toggle EQ on / off'),
+  ('EQ focused: A', 'Toggle EQ auto preamp'),
+  ('EQ focused: S', 'Open EQ presets'),
   ('Ctrl/Cmd+H', 'Show play history'),
   ('Ctrl/Cmd+Shift+H', 'Bookmark / unbookmark current track'),
   ('F1', 'Show this help'),
