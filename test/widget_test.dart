@@ -949,11 +949,30 @@ void main() {
     expect(tester.takeException(), isNull);
 
     final shuffleBefore = c.shuffle;
+    final volumeBefore = c.volume;
+    final themeBefore = c.theme;
+    final indexBefore = c.currentIndex;
     await tester.tap(find.byType(TextField));
     await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
     await tester.pump();
     expect(c.shuffle, shuffleBefore);
+
+    // Numpad, Alt+S and main-row EQ keys are suspended while typing too.
+    await tester.sendKeyEvent(LogicalKeyboardKey.numpad8);
+    await tester.pump();
+    expect(c.volume, volumeBefore);
+    await tester.sendKeyEvent(LogicalKeyboardKey.numpad3);
+    await tester.pump();
+    expect(c.currentIndex, indexBefore);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+    await tester.pump();
+    expect(c.theme, themeBefore);
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
+    await tester.pump();
+    expect(c.eqBands.first, 0.0);
 
     // Unfocusing restores the shortcuts.
     FocusManager.instance.primaryFocus?.unfocus();
@@ -962,6 +981,241 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
     await tester.pump();
     expect(c.shuffle, !shuffleBefore);
+  });
+
+  testWidgets('Numpad shortcuts control transport, seek and volume', (
+    tester,
+  ) async {
+    final c = await _testController();
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    tester.view.physicalSize = const Size(1200, 800);
+    tester.view.devicePixelRatio = 1.0;
+    c.playlist.clear();
+    for (var i = 0; i < 12; i++) {
+      c.playlist.add(
+        Track(
+          id: 'n$i',
+          title: 'Track $i',
+          artist: 'Artist',
+          path: '/music/$i.mp3',
+          duration: const Duration(seconds: 60),
+        ),
+      );
+    }
+    await c.playIndex(0);
+    await tester.pumpWidget(AmplayerApp(controller: c));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.takeException(), isNull);
+
+    // Numpad 6 / 4: next / previous track.
+    await tester.sendKeyEvent(LogicalKeyboardKey.numpad6);
+    await tester.pump();
+    expect(c.currentIndex, 1);
+    await tester.sendKeyEvent(LogicalKeyboardKey.numpad4);
+    await tester.pump();
+    expect(c.currentIndex, 0);
+
+    // Numpad 3 / 1: jump 10 tracks forward / back (wrapping).
+    await tester.sendKeyEvent(LogicalKeyboardKey.numpad3);
+    await tester.pump();
+    expect(c.currentIndex, 10);
+    await tester.sendKeyEvent(LogicalKeyboardKey.numpad1);
+    await tester.pump();
+    expect(c.currentIndex, 0);
+    await tester.sendKeyEvent(LogicalKeyboardKey.numpad1);
+    await tester.pump();
+    expect(c.currentIndex, 2);
+
+    // Numpad 5: play / resume.
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pump();
+    expect(c.playing, isFalse);
+    await tester.sendKeyEvent(LogicalKeyboardKey.numpad5);
+    await tester.pump();
+    expect(c.playing, isTrue);
+
+    // Numpad 9 / 7: fast-forward / rewind 5 seconds.
+    await c.seek(const Duration(seconds: 20));
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.numpad9);
+    await tester.pump();
+    expect(c.position, const Duration(seconds: 25));
+    await tester.sendKeyEvent(LogicalKeyboardKey.numpad7);
+    await tester.pump();
+    expect(c.position, const Duration(seconds: 20));
+
+    // Numpad 8 / 2: volume up / down 5%.
+    final v0 = c.volume;
+    await tester.sendKeyEvent(LogicalKeyboardKey.numpad8);
+    await tester.pump();
+    expect(c.volume, closeTo((v0 + 0.05).clamp(0.0, 1.0), 1e-9));
+    await tester.sendKeyEvent(LogicalKeyboardKey.numpad2);
+    await tester.pump();
+    expect(c.volume, closeTo(v0, 1e-9));
+
+    // Numpad . opens the jump-to-track dialog.
+    await tester.sendKeyEvent(LogicalKeyboardKey.numpadDecimal);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('JUMP TO TRACK'), findsOneWidget);
+    await tester.tap(find.text('Close'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('JUMP TO TRACK'), findsNothing);
+  });
+
+  testWidgets('Equalizer focused keys adjust bands, preamp and toggles', (
+    tester,
+  ) async {
+    final c = await _testController();
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+      Skin.applyTheme(AppTheme.original);
+    });
+    tester.view.physicalSize = const Size(1200, 800);
+    tester.view.devicePixelRatio = 1.0;
+    await tester.pumpWidget(AmplayerApp(controller: c));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.takeException(), isNull);
+
+    // Without equalizer focus the global R / S shortcuts still work, and the
+    // main-row number keys do not change EQ bands.
+    expect(c.shuffle, isFalse);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
+    await tester.pump();
+    expect(c.shuffle, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
+    await tester.pump();
+    expect(c.shuffle, isFalse);
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
+    await tester.pump();
+    expect(c.eqBands[0], 0.0);
+
+    // Clicking the Equalizer panel focuses it for the EQ keys.
+    await tester.tap(find.text('EQUALIZER'));
+    await tester.pump();
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'equalizer');
+
+    // 1-0 raise bands 1-10, Q-P lower them.
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
+    await tester.pump();
+    expect(c.eqBands[0], 1.0);
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit0);
+    await tester.pump();
+    expect(c.eqBands[9], 1.0);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyQ);
+    await tester.pump();
+    expect(c.eqBands[0], 0.0);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyP);
+    await tester.pump();
+    expect(c.eqBands[9], 0.0);
+
+    // R lowers band 4 instead of cycling repeat while EQ is focused.
+    final repeat0 = c.repeat;
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+    await tester.pump();
+    expect(c.eqBands[3], -1.0);
+    expect(c.repeat, repeat0);
+
+    // S opens the preset dialog instead of toggling shuffle.
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('EQ PRESETS'), findsOneWidget);
+    expect(c.shuffle, isFalse);
+    await tester.tap(find.text('Rock'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(c.eqPresetName, 'Rock');
+    expect(c.eqBands[0], 5.0);
+    expect(find.text('EQ PRESETS'), findsNothing);
+
+    // Refocus after the dialog, then preamp with ` / Tab.
+    await tester.tap(find.text('EQUALIZER'));
+    await tester.pump();
+    final p0 = c.preamp;
+    await tester.sendKeyEvent(LogicalKeyboardKey.backquote);
+    await tester.pump();
+    expect(c.preamp, closeTo((p0 + 1).clamp(-20.0, 20.0), 1e-9));
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    expect(c.preamp, closeTo(p0, 1e-9));
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'equalizer');
+
+    // N toggles EQ on/off, A toggles auto preamp.
+    expect(c.eqEnabled, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyN);
+    await tester.pump();
+    expect(c.eqEnabled, isFalse);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyN);
+    await tester.pump();
+    expect(c.eqEnabled, isTrue);
+    expect(c.eqAuto, isFalse);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+    await tester.pump();
+    expect(c.eqAuto, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+    await tester.pump();
+    expect(c.eqAuto, isFalse);
+
+    // Clicking outside the equalizer returns to the global shortcuts.
+    final band3 = c.eqBands[3];
+    await tester.tapAt(
+      tester.getTopLeft(find.byType(MainWindow)) + const Offset(300, 12),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'amplayer-stage');
+    final repeatBefore = c.repeat;
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+    await tester.pump();
+    expect(c.repeat, isNot(repeatBefore));
+    expect(c.eqBands[3], band3);
+    expect(c.shuffle, isFalse);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
+    await tester.pump();
+    expect(c.shuffle, isTrue);
+  });
+
+  testWidgets('Alt+S cycles Original, Bento and Modern themes', (tester) async {
+    final c = await _testController();
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+      Skin.applyTheme(AppTheme.original);
+    });
+    tester.view.physicalSize = const Size(1200, 800);
+    tester.view.devicePixelRatio = 1.0;
+    await tester.pumpWidget(AmplayerApp(controller: c));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.takeException(), isNull);
+    expect(c.theme, AppTheme.original);
+    expect(Skin.palette, SkinPalette.original);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
+    await tester.pump();
+    expect(c.theme, AppTheme.bento);
+    expect(Skin.palette, SkinPalette.bento);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
+    await tester.pump();
+    expect(c.theme, AppTheme.modern);
+    expect(Skin.palette, SkinPalette.modern);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
+    await tester.pump();
+    expect(c.theme, AppTheme.original);
+    expect(Skin.palette, SkinPalette.original);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
+    await tester.pump();
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+    expect(c.theme, AppTheme.bento);
+
+    // The chosen theme is persisted through setTheme.
+    expect((await SharedPreferences.getInstance()).getString('theme'), 'bento');
   });
 
   testWidgets('J opens jump dialog and F1 opens shortcuts help', (
@@ -993,6 +1247,11 @@ void main() {
     expect(find.text('Alt+E'), findsOneWidget);
     expect(find.text('Alt+G'), findsOneWidget);
     expect(find.text('Alt+L'), findsOneWidget);
+    expect(find.text('Alt+S'), findsOneWidget);
+    expect(find.text('Numpad 5'), findsOneWidget);
+    expect(find.text('Numpad 0'), findsOneWidget);
+    expect(find.text('EQ focused: 1–0'), findsOneWidget);
+    expect(find.text('EQ focused: S'), findsOneWidget);
   });
 
   testWidgets('Playlist keyboard navigation selects and Enter plays', (

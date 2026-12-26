@@ -1639,6 +1639,18 @@ class PlayerController extends ChangeNotifier {
     await playIndex(i);
   }
 
+  /// Jumps [delta] tracks forward (positive) or backward (negative), wrapping
+  /// around the playlist like manual next / previous. Used by the Winamp
+  /// numpad `1` / `3` (jump 10 tracks) shortcuts.
+  Future<void> skipTracks(int delta) async {
+    if (playlist.isEmpty) return;
+    stopAfterCurrent = false;
+    final len = playlist.length;
+    final base = currentIndex < 0 ? 0 : currentIndex;
+    final target = ((base + delta) % len + len) % len;
+    await playIndex(target);
+  }
+
   Future<void> seek(Duration d) async {
     if (!_hasSource) return;
     final maxMs = max(0, duration.inMilliseconds);
@@ -1785,6 +1797,12 @@ class PlayerController extends ChangeNotifier {
     _prefs.setString('theme', t.name);
     Skin.applyTheme(t);
     notifyListeners();
+  }
+
+  /// Cycles Original -> Bento -> Modern (Alt+S).
+  void cycleTheme() {
+    final next = AppTheme.values[(theme.index + 1) % AppTheme.values.length];
+    setTheme(next);
   }
 
   void showAllPanels() {
