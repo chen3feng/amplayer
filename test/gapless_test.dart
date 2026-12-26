@@ -935,6 +935,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Gapless playback'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('Gapless playback'));
+    await tester.pump();
     await tester.tap(find.text('Gapless playback'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
