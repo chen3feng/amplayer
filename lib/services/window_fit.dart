@@ -14,6 +14,9 @@ const double kPlaylistPanelHeight = 268.0;
 /// Smallest playlist height that still shows the list plus its controls.
 const double kPlaylistMinHeight = 148.0;
 
+/// Height of the playlist window chrome with no list rows at all.
+const double kPlaylistChromeHeight = kPlaylistPanelHeight - 144.0;
+
 /// Smallest content width the desktop window may shrink to.
 const double kMinWindowWidth = 320.0;
 
@@ -133,6 +136,7 @@ class DesktopWindowFitter {
   final WindowStateReader? isFullScreen;
 
   _FitRequest? _pending;
+  _FitRequest? _lastRequest;
   bool _busy = false;
   bool? _lastShowEq;
   bool? _lastShowPlaylist;
@@ -159,6 +163,7 @@ class DesktopWindowFitter {
       showEq: showEq,
       showPlaylist: showPlaylist,
     );
+    _lastRequest = _pending;
     if (_busy) return;
     _busy = true;
     try {
@@ -170,6 +175,18 @@ class DesktopWindowFitter {
     } finally {
       _busy = false;
     }
+  }
+
+  /// Re-applies the most recent fit request, e.g. after a user resize ends.
+  Future<void> refit() {
+    final request = _lastRequest;
+    if (request == null) return Future.value();
+    return fit(
+      contentSize: request.contentSize,
+      stageWidth: request.stageWidth,
+      showEq: request.showEq,
+      showPlaylist: request.showPlaylist,
+    );
   }
 
   Future<void> _apply(_FitRequest request) async {

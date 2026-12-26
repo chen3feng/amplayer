@@ -28,6 +28,19 @@ Future<void> _setWindowAspectRatio(double ratio) async {
   }
 }
 
+class _ResizeEndRefitter with WindowListener {
+  _ResizeEndRefitter(this._fitter);
+
+  final DesktopWindowFitter _fitter;
+
+  @override
+  void onWindowResized() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _fitter.refit();
+    });
+  }
+}
+
 Future<DesktopWindowFitter?> _initDesktopWindow(
   PlayerController controller,
 ) async {
@@ -39,7 +52,7 @@ Future<DesktopWindowFitter?> _initDesktopWindow(
     await windowManager.setMaximizable(false);
     final sync = WindowTitleSync(controller, setTitle: windowManager.setTitle);
     await sync.applyCurrent();
-    return DesktopWindowFitter(
+    final fitter = DesktopWindowFitter(
       readBounds: windowManager.getBounds,
       writeBounds: (bounds) => windowManager.setBounds(bounds),
       writeAspectRatio: _setWindowAspectRatio,
@@ -48,6 +61,8 @@ Future<DesktopWindowFitter?> _initDesktopWindow(
       isMaximized: windowManager.isMaximized,
       isFullScreen: windowManager.isFullScreen,
     );
+    windowManager.addListener(_ResizeEndRefitter(fitter));
+    return fitter;
   } catch (e) {
     debugPrint('Desktop window init error: $e');
     return null;

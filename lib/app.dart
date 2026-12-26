@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -119,21 +121,28 @@ class _PlayerHomeState extends State<PlayerHome> {
                         // Desktop with playlist: the playlist editor absorbs
                         // any extra height, so dragging the bottom edge only
                         // grows the playlist and no letterboxing appears.
+                        // Always fit the width; if the window is briefly too
+                        // wide for the minimum playlist height, clip the
+                        // bottom instead of showing side bars.
                         if (!isAndroid && c.showPlaylist) {
                           const stageWidth = kStageWidth;
                           final scale = constraints.maxWidth / stageWidth;
                           final designHeight = constraints.maxHeight / scale;
-                          final minDesignHeight =
+                          final minStageHeight =
                               fixedStageHeight(showEq: c.showEq) +
-                              kPlaylistMinHeight;
-                          if (designHeight >= minDesignHeight) {
-                            return SizedBox.expand(
+                              kPlaylistChromeHeight;
+                          final stageHeight = math.max(
+                            designHeight,
+                            minStageHeight,
+                          );
+                          return ClipRect(
+                            child: SizedBox.expand(
                               child: FittedBox(
-                                fit: BoxFit.contain,
-                                alignment: Alignment.center,
+                                fit: BoxFit.fitWidth,
+                                alignment: Alignment.topCenter,
                                 child: SizedBox(
                                   width: stageWidth,
-                                  height: designHeight,
+                                  height: stageHeight,
                                   child: Column(
                                     mainAxisSize: MainAxisSize.max,
                                     children: [
@@ -149,8 +158,8 @@ class _PlayerHomeState extends State<PlayerHome> {
                                   ),
                                 ),
                               ),
-                            );
-                          }
+                            ),
+                          );
                         }
 
                         // Android portrait: scale the stage to the full width
