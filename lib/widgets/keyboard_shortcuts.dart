@@ -107,36 +107,73 @@ class _AppShortcutsState extends State<AppShortcuts> {
         const SingleActivator(LogicalKeyboardKey.arrowDown, alt: true): () =>
             c.moveSelection(1),
         const SingleActivator(LogicalKeyboardKey.delete): c.removeSelected,
+        const SingleActivator(LogicalKeyboardKey.delete, alt: true): () =>
+            removeMissingFilesAction(context, c),
+        const SingleActivator(LogicalKeyboardKey.delete, control: true): () =>
+            cropPlaylistAction(context, c),
+        const SingleActivator(LogicalKeyboardKey.keyZ, control: true):
+            c.selectFirst,
+        const SingleActivator(LogicalKeyboardKey.keyB, control: true):
+            c.selectLast,
+        const SingleActivator(LogicalKeyboardKey.keyR, control: true):
+            c.reversePlaylist,
+        const SingleActivator(LogicalKeyboardKey.keyR, meta: true):
+            c.reversePlaylist,
+        const SingleActivator(
+          LogicalKeyboardKey.keyR,
+          control: true,
+          shift: true,
+        ): c.shufflePlaylist,
+        const SingleActivator(LogicalKeyboardKey.keyR, meta: true, shift: true):
+            c.shufflePlaylist,
+        const SingleActivator(LogicalKeyboardKey.keyN, control: true): () =>
+            newPlaylistAction(context, c),
+        const SingleActivator(LogicalKeyboardKey.keyN, meta: true): () =>
+            newPlaylistAction(context, c),
+        const SingleActivator(LogicalKeyboardKey.keyO, control: true): () =>
+            openPlaylistFile(context, c),
+        const SingleActivator(LogicalKeyboardKey.keyO, meta: true): () =>
+            openPlaylistFile(context, c),
+        const SingleActivator(LogicalKeyboardKey.keyS, control: true): () =>
+            exportPlaylistFile(c),
+        const SingleActivator(LogicalKeyboardKey.keyS, meta: true): () =>
+            exportPlaylistFile(c),
         const SingleActivator(
           LogicalKeyboardKey.digit1,
           control: true,
           shift: true,
-        ): c.showAllPanels,
+        ): () =>
+            c.sortBy('title'),
         const SingleActivator(
           LogicalKeyboardKey.digit1,
           meta: true,
           shift: true,
-        ): c.showAllPanels,
+        ): () =>
+            c.sortBy('title'),
         const SingleActivator(
           LogicalKeyboardKey.digit2,
           control: true,
           shift: true,
-        ): c.toggleEqWindow,
+        ): () =>
+            c.sortBy('filename'),
         const SingleActivator(
           LogicalKeyboardKey.digit2,
           meta: true,
           shift: true,
-        ): c.toggleEqWindow,
+        ): () =>
+            c.sortBy('filename'),
         const SingleActivator(
           LogicalKeyboardKey.digit3,
           control: true,
           shift: true,
-        ): c.togglePlaylistWindow,
+        ): () =>
+            c.sortBy('path'),
         const SingleActivator(
           LogicalKeyboardKey.digit3,
           meta: true,
           shift: true,
-        ): c.togglePlaylistWindow,
+        ): () =>
+            c.sortBy('path'),
         const SingleActivator(LogicalKeyboardKey.f1): () =>
             showShortcutsDialog(context),
       },

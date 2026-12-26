@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/track.dart';
 import '../skin.dart';
 import '../utils/metadata.dart';
+import '../utils/playlist_io.dart';
 import 'spectrum_data.dart';
 
 enum LoopMode { off, all, one }
@@ -833,18 +834,33 @@ class PlayerController extends ChangeNotifier {
   }
 
   void addFiles(List<String> paths) {
-    if (paths.isEmpty) return;
+    addEntries([for (final path in paths) PlaylistEntry(path: path)]);
+  }
+
+  /// Adds [entries] (from a playlist import or plain paths), using any title
+  /// and duration metadata carried by the entries as initial track metadata.
+  void addEntries(List<PlaylistEntry> entries) {
+    if (entries.isEmpty) return;
     final wasEmpty = playlist.isEmpty;
     final existing = <String>{
       for (final t in playlist)
         if (!t.isAsset) _pathKey(t.path),
     };
     final added = <Track>[];
-    for (final path in paths) {
-      if (!existing.add(_pathKey(path))) continue;
-      final t = Track.fromPath(path);
+    final toProbe = <Track>[];
+    for (final entry in entries) {
+      final path = entry.path;
+      if (path.isEmpty || !existing.add(_pathKey(path))) continue;
+      final t = Track.fromPath(
+        path,
+        title: entry.title,
+        duration: entry.duration,
+      );
       playlist.add(t);
       added.add(t);
+      // Entries that already carry title and duration are ready to display;
+      // only probe files whose metadata is still missing.
+      if (entry.title == null || entry.duration == null) toProbe.add(t);
     }
     if (wasEmpty && playlist.isNotEmpty) {
       currentIndex = 0;
@@ -855,7 +871,7 @@ class PlayerController extends ChangeNotifier {
     if (added.isNotEmpty) {
       _savePlaylist();
       notifyListeners();
-      unawaited(_probeMetadata(added));
+      if (toProbe.isNotEmpty) unawaited(_probeMetadata(toProbe));
     }
   }
 
@@ -1054,6 +1070,16 @@ class PlayerController extends ChangeNotifier {
           return (a.duration?.inMilliseconds ?? 1 << 60).compareTo(
             b.duration?.inMilliseconds ?? 1 << 60,
           );
+        case 'filename':
+        case 'file':
+          final an = p.basename(a.path.replaceAll('\\', '/')).toLowerCase();
+          final bn = p.basename(b.path.replaceAll('\\', '/')).toLowerCase();
+          final c = an.compareTo(bn);
+          return c != 0
+              ? c
+              : a.path.toLowerCase().compareTo(b.path.toLowerCase());
+        case 'path':
+          return a.path.toLowerCase().compareTo(b.path.toLowerCase());
         case 'title':
         default:
           return a.displayTitle.toLowerCase().compareTo(
@@ -1081,6 +1107,131 @@ class PlayerController extends ChangeNotifier {
       ..addAll([if (currentIndex >= 0) currentIndex]);
     _savePlaylist();
     notifyListeners();
+  }
+
+  /// Reverses the playlist order, keeping the current track attached.
+  void reversePlaylist() {
+    if (playlist.length < 2) return;
+    final current = currentTrack;
+    final selectedTracks = [
+      for (final i in selected)
+        if (i >= 0 && i < playlist.length) playlist[i],
+    ];
+    final reversed = playlist.reversed.toList();
+    playlist
+      ..clear()
+      ..addAll(reversed);
+    currentIndex = current == null ? -1 : playlist.indexOf(current);
+    selected
+      ..clear()
+      ..addAll([
+        for (final t in selectedTracks)
+          if (playlist.contains(t)) playlist.indexOf(t),
+      ]);
+    if (selected.isEmpty && currentIndex >= 0) selected.add(currentIndex);
+    _savePlaylist();
+    notifyListeners();
+  }
+
+  /// Keeps only the selected entries. Returns the number of removed entries.
+  int cropToSelected() {
+    if (selected.isEmpty || playlist.isEmpty) return 0;
+    final keep = <Track>[
+      for (var i = 0; i < playlist.length; i++)
+        if (selected.contains(i)) playlist[i],
+    ];
+    if (keep.isEmpty || keep.length == playlist.length) return 0;
+    final removed = playlist.length - keep.length;
+    final current = currentTrack;
+    playlist
+      ..clear()
+      ..addAll(keep);
+    final idx = current == null ? -1 : playlist.indexOf(current);
+    if (idx >= 0) {
+      currentIndex = idx;
+      selected
+        ..clear()
+        ..add(currentIndex);
+    } else {
+      currentIndex = 0;
+      selected
+        ..clear()
+        ..add(0);
+      playIndex(0);
+    }
+    _savePlaylist();
+    notifyListeners();
+    return removed;
+  }
+
+  /// Selects the first visible playlist entry.
+  void selectFirst() {
+    final vis = visibleIndices;
+    if (vis.isEmpty) return;
+    selectOnly(vis.first);
+  }
+
+  /// Selects the last visible playlist entry.
+  void selectLast() {
+    final vis = visibleIndices;
+    if (vis.isEmpty) return;
+    selectOnly(vis.last);
+  }
+
+  /// Indices of non-asset entries whose local files no longer exist.
+  List<int> missingFileIndices() {
+    final out = <int>[];
+    for (var i = 0; i < playlist.length; i++) {
+      final t = playlist[i];
+      if (t.isAsset || t.path.isEmpty) continue;
+      if (!File(t.path).existsSync()) out.add(i);
+    }
+    return out;
+  }
+
+  /// Removes playlist entries whose local files no longer exist (asset tracks
+  /// are skipped). Returns the number of removed entries.
+  int removeMissingFiles() {
+    final dead = missingFileIndices();
+    if (dead.isEmpty) return 0;
+    final deadSet = dead.toSet();
+    final current = currentTrack;
+    final removingCurrent = currentIndex >= 0 && deadSet.contains(currentIndex);
+    final selectedTracks = [
+      for (final i in selected)
+        if (i >= 0 && i < playlist.length && !deadSet.contains(i)) playlist[i],
+    ];
+    final keep = <Track>[
+      for (var i = 0; i < playlist.length; i++)
+        if (!deadSet.contains(i)) playlist[i],
+    ];
+    playlist
+      ..clear()
+      ..addAll(keep);
+    if (playlist.isEmpty) {
+      currentIndex = -1;
+      selected.clear();
+      _resetPlayback();
+    } else if (removingCurrent) {
+      final newIndex = currentIndex.clamp(0, playlist.length - 1);
+      currentIndex = newIndex;
+      selected
+        ..clear()
+        ..add(newIndex);
+      playIndex(newIndex);
+    } else {
+      currentIndex = current == null ? -1 : playlist.indexOf(current);
+      selected
+        ..clear()
+        ..addAll([
+          for (final t in selectedTracks)
+            if (playlist.contains(t)) playlist.indexOf(t),
+        ]);
+      if (selected.isEmpty && currentIndex >= 0) selected.add(currentIndex);
+    }
+    _savePlaylist();
+    notifyListeners();
+    return dead.length;
   }
 
   void clearPlaylist() {
