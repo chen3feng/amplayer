@@ -137,6 +137,17 @@ class _AppShortcutsState extends State<AppShortcuts> {
           meta: true,
           shift: true,
         ): c.togglePlaylistWindow,
+        const SingleActivator(LogicalKeyboardKey.keyH, control: true): () =>
+            showHistoryDialog(context, c),
+        const SingleActivator(LogicalKeyboardKey.keyH, meta: true): () =>
+            showHistoryDialog(context, c),
+        const SingleActivator(
+          LogicalKeyboardKey.keyH,
+          control: true,
+          shift: true,
+        ): c.toggleCurrentTrackBookmark,
+        const SingleActivator(LogicalKeyboardKey.keyH, meta: true, shift: true):
+            c.toggleCurrentTrackBookmark,
         const SingleActivator(LogicalKeyboardKey.f1): () =>
             showShortcutsDialog(context),
       },

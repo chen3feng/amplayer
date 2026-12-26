@@ -126,6 +126,14 @@ class MainWindow extends StatelessWidget {
         skinMenuItem('add', 'Add files...'),
         skinMenuItem('add_dir', 'Add dir...'),
         skinMenuItem('library', 'Media Library'),
+        skinMenuItem('history', 'History...'),
+        skinMenuItem('bookmarks', 'Bookmarks...'),
+        skinMenuItem(
+          'bookmark_current',
+          'Bookmark current track',
+          checked: c.isCurrentTrackBookmarked,
+          enabled: c.currentTrack != null,
+        ),
         const PopupMenuDivider(height: 8),
         skinMenuItem('eq', 'Equalizer', checked: c.showEq),
         skinMenuItem('pl', 'Playlist Editor', checked: c.showPlaylist),
@@ -161,6 +169,15 @@ class MainWindow extends StatelessWidget {
             break;
           case 'library':
             await showMediaLibrary(context, c);
+            break;
+          case 'history':
+            await showHistoryDialog(context, c);
+            break;
+          case 'bookmarks':
+            await showBookmarksDialog(context, c);
+            break;
+          case 'bookmark_current':
+            c.toggleCurrentTrackBookmark();
             break;
           case 'eq':
             c.toggleEqWindow();

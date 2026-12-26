@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/track.dart';
 import '../skin.dart';
+import '../utils/history_store.dart';
 import '../utils/metadata.dart';
 import 'spectrum_data.dart';
 
@@ -153,6 +154,12 @@ class PlayerController extends ChangeNotifier {
   final Set<int> selected = {};
   String? lastError;
 
+  /// Recently played tracks, newest first (capped, persisted).
+  final List<HistoryEntry> history = [];
+
+  /// Bookmarked tracks, newest first (persisted).
+  final List<BookmarkEntry> bookmarks = [];
+
   /// Real-time spectrum data fed by the audio engine's FFT output.
   final SpectrumData spectrum = SpectrumData(barCount: 28);
 
@@ -258,6 +265,16 @@ class PlayerController extends ChangeNotifier {
     );
     Skin.applyTheme(theme);
     playlistName = _prefs.getString('playlistName') ?? 'PLAYLIST 001';
+    history.addAll(
+      HistoryStore.decodeHistory(
+        _prefs.getString(HistoryStore.historyPrefsKey),
+      ),
+    );
+    bookmarks.addAll(
+      HistoryStore.decodeBookmarks(
+        _prefs.getString(HistoryStore.bookmarksPrefsKey),
+      ),
+    );
     if (currentIndex >= 0) selected.add(currentIndex);
     duration = currentTrack?.duration ?? Duration.zero;
   }
@@ -529,6 +546,7 @@ class PlayerController extends ChangeNotifier {
       playing = true;
       position = Duration.zero;
       duration = track.duration ?? duration;
+      _recordHistory(track);
       _savePlaylist();
       notifyListeners();
       return;
@@ -593,6 +611,8 @@ class PlayerController extends ChangeNotifier {
       _setError('Cannot play: ${track.displayTitle}');
     }
     if (_disposed || token != _playToken) return;
+    // Only record tracks whose playback actually started.
+    if (playing) _recordHistory(track);
     _savePlaylist();
     notifyListeners();
   }
@@ -1102,6 +1122,143 @@ class PlayerController extends ChangeNotifier {
     _completed = false;
     spectrum.reset();
     unawaited(_stopVoice());
+  }
+
+  // ---------------------------------------------------------------------------
+  // Recently played history & bookmarks
+  // ---------------------------------------------------------------------------
+
+  void _recordHistory(Track track) {
+    HistoryStore.record(
+      history,
+      HistoryEntry(
+        path: track.path,
+        title: track.title,
+        artist: track.artist,
+        timestamp: DateTime.now(),
+      ),
+    );
+    _prefs.setString(
+      HistoryStore.historyPrefsKey,
+      HistoryStore.encodeHistory(history),
+    );
+  }
+
+  void _saveBookmarks() {
+    _prefs.setString(
+      HistoryStore.bookmarksPrefsKey,
+      HistoryStore.encodeBookmarks(bookmarks),
+    );
+  }
+
+  int _playlistIndexForPath(String path) {
+    final asset = HistoryStore.isAssetPath(path);
+    final key = HistoryStore.pathKey(path);
+    return playlist.indexWhere(
+      (t) => asset
+          ? t.isAsset && t.path == path
+          : !t.isAsset && HistoryStore.pathKey(t.path) == key,
+    );
+  }
+
+  /// Adds a saved entry (history/bookmark) to the playlist unless its path is
+  /// already present. Returns true when a new track was added.
+  bool addEntryToPlaylist({
+    required String path,
+    required String title,
+    required String artist,
+  }) {
+    if (path.isEmpty) return false;
+    if (_playlistIndexForPath(path) >= 0) return false;
+    final fallback = Track.fromPath(path);
+    playlist.add(
+      Track(
+        id: '${DateTime.now().microsecondsSinceEpoch}_${path.hashCode}',
+        title: title.trim().isEmpty ? fallback.title : title,
+        artist: artist.trim().isEmpty ? fallback.artist : artist,
+        path: path,
+        isAsset: HistoryStore.isAssetPath(path),
+      ),
+    );
+    _savePlaylist();
+    notifyListeners();
+    return true;
+  }
+
+  /// Plays a saved entry, adding it to the playlist first when missing.
+  /// Returns false (and reports an error) when the file no longer exists.
+  Future<bool> playEntry({
+    required String path,
+    required String title,
+    required String artist,
+  }) async {
+    if (path.isEmpty || HistoryStore.isPathMissing(path)) {
+      _setError('File not found: ${title.isEmpty ? path : title}');
+      notifyListeners();
+      return false;
+    }
+    var index = _playlistIndexForPath(path);
+    if (index < 0) {
+      addEntryToPlaylist(path: path, title: title, artist: artist);
+      index = _playlistIndexForPath(path);
+    }
+    if (index < 0) return false;
+    await playIndex(index);
+    return playing;
+  }
+
+  void removeHistoryAt(int index) {
+    if (index < 0 || index >= history.length) return;
+    history.removeAt(index);
+    _prefs.setString(
+      HistoryStore.historyPrefsKey,
+      HistoryStore.encodeHistory(history),
+    );
+    notifyListeners();
+  }
+
+  void clearHistory() {
+    if (history.isEmpty) return;
+    history.clear();
+    _prefs.setString(
+      HistoryStore.historyPrefsKey,
+      HistoryStore.encodeHistory(history),
+    );
+    notifyListeners();
+  }
+
+  bool isPathBookmarked(String path) =>
+      HistoryStore.isBookmarked(bookmarks, path);
+
+  bool get isCurrentTrackBookmarked {
+    final t = currentTrack;
+    return t != null && isPathBookmarked(t.path);
+  }
+
+  /// Adds or removes the current track from bookmarks. Returns true when the
+  /// track is now bookmarked; does nothing when there is no current track.
+  bool toggleCurrentTrackBookmark() {
+    final t = currentTrack;
+    if (t == null) return false;
+    final added = HistoryStore.toggleBookmark(
+      bookmarks,
+      BookmarkEntry(
+        path: t.path,
+        title: t.title,
+        artist: t.artist,
+        addedAt: DateTime.now(),
+      ),
+    );
+    _saveBookmarks();
+    notifyListeners();
+    return added;
+  }
+
+  void removeBookmarkAt(int index) {
+    if (index < 0 || index >= bookmarks.length) return;
+    bookmarks.removeAt(index);
+    _saveBookmarks();
+    notifyListeners();
   }
 
   // ---------------------------------------------------------------------------
