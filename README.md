@@ -50,7 +50,8 @@ Each release ships packages for every platform:
   - **Volume slider + mute button** (persisted)
   - **Balance slider (L / R)** (persisted; double-click to center)
   - Eject button opens the native file picker and plays the first new track
-  - Shuffle, repeat (off → all → one) and crossfade toggles
+  - Shuffle, repeat (off → all → one), gapless playback and crossfade
+    (2–5 s, chosen from the main menu) toggles — persisted
   - EQ / ML / PL panel buttons, main menu, About dialog
   - **Keyboard shortcuts** (Winamp-style transport, seek, volume, playlist and
     panel keys — see [Keyboard shortcuts](#keyboard-shortcuts))

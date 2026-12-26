@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/track.dart';
 import '../skin.dart';
+import '../utils/crossfade.dart';
 import '../utils/eqf.dart';
 import '../utils/format.dart';
 import '../utils/gapless.dart';
@@ -173,7 +174,13 @@ class PlayerController extends ChangeNotifier {
   bool muted = false;
   bool shuffle = false;
   bool crossfade = false;
+
+  /// Crossfade length in seconds (persisted); used while [crossfade] is on.
+  int crossfadeSeconds = 3;
   LoopMode repeat = LoopMode.off;
+
+  /// Crossfade duration derived from [crossfadeSeconds].
+  Duration get crossfadeDuration => Duration(seconds: crossfadeSeconds);
 
   /// When true successive tracks are preloaded and scheduled sample-accurately
   /// on the engine clock, and MP3 encoder delay/padding is trimmed.
@@ -237,6 +244,7 @@ class PlayerController extends ChangeNotifier {
 
   /// Serializes voice teardown so a new track waits for the previous stop.
   Future<void> _stopChain = Future<void>.value();
+
   /// Cancels an in-flight platform decode when the track is superseded.
   AudioCancelToken? _decodeCancel;
   Timer? _posTimer;
@@ -281,6 +289,10 @@ class PlayerController extends ChangeNotifier {
   /// padding and/or ending it exactly at a scheduled hand-off).
   bool _currentStopScheduled = false;
 
+  /// True while the outgoing voice of a scheduled crossfade is fading out
+  /// (its voice volume has been handed to the engine's fader).
+  bool _crossfadeActive = false;
+
   static const Duration _farFuture = Duration(days: 3650);
 
   bool get hasSource => _hasSource;
@@ -288,6 +300,10 @@ class PlayerController extends ChangeNotifier {
   /// Whether a next track is currently preloaded or scheduled.
   @visibleForTesting
   bool get hasPendingGapless => _pendingNext != null;
+
+  /// Whether the pending next track is scheduled as a crossfade.
+  @visibleForTesting
+  bool get hasPendingCrossfade => _pendingNext?.crossfade ?? false;
 
   /// Text shown on the main seven-segment timer.
   String get timeDisplayText =>
@@ -343,6 +359,8 @@ class PlayerController extends ChangeNotifier {
     muted = _prefs.getBool('muted') ?? false;
     shuffle = _prefs.getBool('shuffle') ?? false;
     gapless = _prefs.getBool('gapless') ?? true;
+    crossfade = _prefs.getBool('crossfade') ?? false;
+    crossfadeSeconds = (_prefs.getInt('crossfadeSeconds') ?? 3).clamp(1, 10);
     repeat =
         LoopMode.values[(_prefs.getInt('repeat') ?? 0).clamp(
           0,
@@ -498,10 +516,7 @@ class PlayerController extends ChangeNotifier {
   /// next-track voice.
   void _applyBalance() {
     if (!_engineReady || !_soloud.isInitialized) return;
-    final handles = <SoundHandle>{
-      ?_handle,
-      ?_pendingNext?.handle,
-    };
+    final handles = <SoundHandle>{?_handle, ?_pendingNext?.handle};
     if (handles.isEmpty) return;
     final pan = balance.clamp(-1.0, 1.0).toDouble();
     for (final h in handles) {
@@ -601,6 +616,7 @@ class PlayerController extends ChangeNotifier {
   Future<void> _doStopVoice() async {
     _stopPosTimer();
     _cancelPendingNext();
+    _crossfadeActive = false;
     _soundSub?.cancel();
     _soundSub = null;
     _decodeCancel?.cancel();
@@ -643,7 +659,9 @@ class PlayerController extends ChangeNotifier {
     _posTimer = Timer.periodic(const Duration(milliseconds: 200), (_) {
       if (!_engineReady || _disposed) return;
       // Fallback hand-off in case the queue's end event is delayed: once the
-      // engine clock reaches the scheduled boundary, the next voice is active.
+      // engine clock reaches the hand-off point, the next voice is active.
+      // For a crossfade the next voice starts earlier (scheduledAt) but the
+      // hand-off only happens when the outgoing voice ends (commitAt).
       final pending = _pendingNext;
       if (pending != null &&
           pending.handle != null &&
@@ -651,8 +669,9 @@ class PlayerController extends ChangeNotifier {
           !pending.cancelled) {
         try {
           final ph = pending.handle!;
+          final commitAt = pending.commitAt ?? pending.scheduledAt!;
           if (_soloud.getIsValidVoiceHandle(ph) &&
-              _soloud.getEngineTime() >= pending.scheduledAt!) {
+              _soloud.getEngineTime() >= commitAt) {
             _commitPendingNext(pending);
             return;
           }
@@ -685,14 +704,16 @@ class PlayerController extends ChangeNotifier {
   // ---------------------------------------------------------------------------
 
   /// The index of the track that should be preloaded next, or `null` when
-  /// gapless hand-off does not apply (disabled, stopped, last track with
-  /// repeat off, repeat-one loop, stop-after-current, shuffle-unavailable...).
+  /// neither gapless hand-off nor crossfade applies (disabled, stopped, last
+  /// track with repeat off, repeat-one loop, stop-after-current...).
   ///
-  /// Repeat-one intentionally uses the normal completion path (restarting the
-  /// track), as does a single-entry playlist wrapping onto itself.
+  /// Crossfade works even when [gapless] is off; when [crossfade] is off the
+  /// gapless behavior is unchanged. Repeat-one intentionally uses the normal
+  /// completion path (restarting the track), as does a single-entry playlist
+  /// wrapping onto itself.
   @visibleForTesting
   int? planGaplessNextIndex() {
-    if (!gapless ||
+    if ((!gapless && !crossfade) ||
         stopAfterCurrent ||
         fadingOut ||
         !playing ||
@@ -714,10 +735,7 @@ class PlayerController extends ChangeNotifier {
   /// re-evaluates the new next track.
   Future<void> _armGapless() async {
     _cancelPendingNext();
-    if (!_audioBound ||
-        _disposed ||
-        !_engineReady ||
-        !_soloud.isInitialized) {
+    if (!_audioBound || _disposed || !_engineReady || !_soloud.isInitialized) {
       return;
     }
     final nextIdx = planGaplessNextIndex();
@@ -779,7 +797,7 @@ class PlayerController extends ChangeNotifier {
     p.contentDuration = trim.content;
 
     final Duration now;
-    final Duration boundary;
+    final Duration contentEnd;
     try {
       now = _soloud.getEngineTime();
       final startAt = _activeStartAt;
@@ -812,10 +830,32 @@ class PlayerController extends ChangeNotifier {
         // an event-driven fallback so it still starts without a decode pause.
         return;
       }
-      boundary = b;
+      contentEnd = b;
     } catch (e) {
       debugPrint('Gapless timing error: $e');
       return;
+    }
+
+    // Crossfade starts the next voice early and ramps both voices; gapless
+    // starts the next voice exactly at the content end.
+    final useCrossfade = crossfade;
+    var nextStartAt = contentEnd;
+    Duration? commitAt;
+    var fadeDuration = Duration.zero;
+    if (useCrossfade) {
+      final schedule = planCrossfade(
+        engineNow: now,
+        contentEnd: contentEnd,
+        fadeDuration: crossfadeDuration,
+      );
+      if (schedule == null) {
+        // Too close to the end for a fade: keep the loaded source as the
+        // event-driven fallback so it still starts without a decode pause.
+        return;
+      }
+      nextStartAt = schedule.nextStartAt;
+      commitAt = schedule.commitAt;
+      fadeDuration = schedule.fadeDuration;
     }
 
     final source = loaded;
@@ -823,11 +863,13 @@ class PlayerController extends ChangeNotifier {
       (e) => _onSoundEvent(source, e, token),
     );
     SoundHandle? nextHandle;
+    var outgoingFadeScheduled = false;
     try {
       nextHandle = _soloud.playScheduled(
         source,
-        boundary,
+        nextStartAt,
         pan: balance.clamp(-1.0, 1.0).toDouble(),
+        volume: useCrossfade ? 0.0 : 1.0,
       );
       if (nextHandle.isError || !_soloud.getIsValidVoiceHandle(nextHandle)) {
         throw StateError('playScheduled returned an invalid handle');
@@ -838,17 +880,36 @@ class PlayerController extends ChangeNotifier {
         _soloud.seek(nextHandle, trim.trimStart);
       }
       if (trim.trimEnd > Duration.zero && trim.content > Duration.zero) {
-        _soloud.stopScheduled(nextHandle, boundary + trim.content);
+        _soloud.stopScheduled(nextHandle, nextStartAt + trim.content);
         p.stopScheduled = true;
       }
-      // Schedule the cut of the current voice last: if any earlier native
-      // call failed, the current track continues to its natural end and the
-      // catch below can fall back cleanly.
-      _soloud.stopScheduled(currentHandle, boundary);
-      _currentStopScheduled = true;
+      if (useCrossfade) {
+        // Incoming fades 0 → 1; outgoing fades 1 → 0 and stops exactly when
+        // its content window ends.
+        _soloud.fadeScheduled(nextHandle, nextStartAt, 1.0, fadeDuration);
+        _soloud.fadeScheduled(currentHandle, nextStartAt, 0.0, fadeDuration);
+        outgoingFadeScheduled = true;
+        _soloud.stopScheduled(currentHandle, commitAt!);
+        _currentStopScheduled = true;
+        _crossfadeActive = true;
+      } else {
+        // Schedule the cut of the current voice last: if any earlier native
+        // call failed, the current track continues to its natural end and the
+        // catch below can fall back cleanly.
+        _soloud.stopScheduled(currentHandle, contentEnd);
+        _currentStopScheduled = true;
+      }
     } catch (e) {
       debugPrint('Gapless scheduling error: $e');
       p.stopScheduled = false;
+      if (outgoingFadeScheduled) {
+        // Cancel the outgoing fade and restore its full voice volume.
+        try {
+          if (_soloud.getIsValidVoiceHandle(currentHandle)) {
+            _soloud.setVolume(currentHandle, 1.0);
+          }
+        } catch (_) {}
+      }
       try {
         await sub.cancel();
       } catch (_) {}
@@ -865,6 +926,14 @@ class PlayerController extends ChangeNotifier {
     }
 
     if (!_isPendingLive(p, gen, token)) {
+      if (outgoingFadeScheduled) {
+        try {
+          if (_soloud.getIsValidVoiceHandle(currentHandle)) {
+            _soloud.setVolume(currentHandle, 1.0);
+          }
+        } catch (_) {}
+        _crossfadeActive = false;
+      }
       try {
         await sub.cancel();
       } catch (_) {}
@@ -880,8 +949,11 @@ class PlayerController extends ChangeNotifier {
     }
     p.handle = nextHandle;
     p.sub = sub;
-    p.scheduledAt = boundary;
-    p.wait = boundary - now;
+    p.scheduledAt = nextStartAt;
+    p.commitAt = commitAt;
+    p.crossfade = useCrossfade;
+    p.fadeDuration = fadeDuration;
+    p.wait = nextStartAt - now;
   }
 
   void _refreshGapless() => unawaited(_armGapless());
@@ -894,7 +966,12 @@ class PlayerController extends ChangeNotifier {
     if (_audioBound || _disposed) return;
     final next = planGaplessNextIndex();
     if (next != null) {
-      _pendingNext = _PendingNext(track: playlist[next]);
+      final p = _PendingNext(track: playlist[next]);
+      if (crossfade) {
+        p.crossfade = true;
+        p.fadeDuration = crossfadeDuration;
+      }
+      _pendingNext = p;
     }
   }
 
@@ -909,8 +986,28 @@ class PlayerController extends ChangeNotifier {
     _pendingGen++;
     final p = _pendingNext;
     if (p != null) {
+      // Cancelling a crossfade restores the outgoing voice to full volume
+      // before its scheduled fade-out reaches silence.
+      if (p.crossfade) _restoreCrossfadeOutgoing();
       _discardPending(p, stopHandle: true);
+    } else {
+      _restoreCrossfadeOutgoing();
     }
+  }
+
+  /// Cancels an outgoing crossfade fade (scheduled or in progress) by
+  /// restoring the current voice's volume to 1.0. SoLoud's `setVolume` clears
+  /// the voice's active volume fader.
+  void _restoreCrossfadeOutgoing() {
+    if (!_crossfadeActive) return;
+    _crossfadeActive = false;
+    final h = _handle;
+    if (h == null || !_engineReady || !_soloud.isInitialized) return;
+    try {
+      if (_soloud.getIsValidVoiceHandle(h)) {
+        _soloud.setVolume(h, 1.0);
+      }
+    } catch (_) {}
   }
 
   void _discardPending(
@@ -918,6 +1015,7 @@ class PlayerController extends ChangeNotifier {
     bool stopHandle = false,
     bool disposeSource = true,
   }) {
+    if (p.crossfade) _restoreCrossfadeOutgoing();
     if (identical(_pendingNext, p)) _pendingNext = null;
     if (p.cancelled) return;
     p.cancelled = true;
@@ -950,10 +1048,7 @@ class PlayerController extends ChangeNotifier {
     required bool disposeSource,
   }) async {
     Future<void>? stopFuture;
-    if (stopHandle &&
-        handle != null &&
-        _engineReady &&
-        _soloud.isInitialized) {
+    if (stopHandle && handle != null && _engineReady && _soloud.isInitialized) {
       try {
         if (_soloud.getIsValidVoiceHandle(handle)) {
           // Invoking stop() issues the native stop synchronously before its
@@ -1088,7 +1183,7 @@ class PlayerController extends ChangeNotifier {
         } catch (_) {}
         if (ready) {
           var atHandOff = true;
-          final scheduledAt = p.scheduledAt;
+          final scheduledAt = p.commitAt ?? p.scheduledAt;
           final now = _engineNowOrNull();
           if (scheduledAt != null &&
               now != null &&
@@ -1127,13 +1222,15 @@ class PlayerController extends ChangeNotifier {
           if (nextIdx >= 0 && nextIdx != currentIndex) {
             unawaited(_playIndex(nextIdx, preloadedSource: nextSource));
           } else {
-            unawaited(_cleanupDetached(
-              sub: null,
-              handle: null,
-              source: nextSource,
-              stopHandle: false,
-              disposeSource: true,
-            ));
+            unawaited(
+              _cleanupDetached(
+                sub: null,
+                handle: null,
+                source: nextSource,
+                stopHandle: false,
+                disposeSource: true,
+              ),
+            );
             unawaited(_handleComplete());
           }
           return;
@@ -1174,7 +1271,19 @@ class PlayerController extends ChangeNotifier {
     _soundSub = nextSub;
     _handle = handle;
     _source = source;
-    if (oldHandle != null) _liveHandles.remove(oldHandle);
+    _crossfadeActive = false;
+    if (oldHandle != null) {
+      _liveHandles.remove(oldHandle);
+      if (p.crossfade) {
+        // The outgoing voice was scheduled to stop at the hand-off; make sure
+        // it is gone before its source is disposed.
+        try {
+          if (_soloud.getIsValidVoiceHandle(oldHandle)) {
+            unawaited(_soloud.stop(oldHandle));
+          }
+        } catch (_) {}
+      }
+    }
     _liveHandles.add(handle);
     currentIndex = idx;
     selected
@@ -1223,6 +1332,7 @@ class PlayerController extends ChangeNotifier {
     _completed = true;
     _stopPosTimer();
     _handle = null;
+    _crossfadeActive = false;
     _cancelFade(restoreVolume: false);
     _fadeGain = 1.0;
     _applyVolume();
@@ -1285,10 +1395,7 @@ class PlayerController extends ChangeNotifier {
 
   Future<void> playIndex(int index) => _playIndex(index);
 
-  Future<void> _playIndex(
-    int index, {
-    AudioSource? preloadedSource,
-  }) async {
+  Future<void> _playIndex(int index, {AudioSource? preloadedSource}) async {
     if (index < 0 || index >= playlist.length) return;
     // Supersede any earlier load still in flight; only the newest request may
     // start a voice.
@@ -1352,7 +1459,8 @@ class PlayerController extends ChangeNotifier {
           await _disposeSourceIfNotCurrent(pre);
         }
       }
-      final AudioSource source = picked ??
+      final AudioSource source =
+          picked ??
           (track.isAsset
               ? await _soloud.loadAsset(track.path, mode: LoadMode.memory)
               : await _loadFileSource(track));
@@ -1658,9 +1766,7 @@ class PlayerController extends ChangeNotifier {
       try {
         _soloud.seek(h, clamped + _trimStart);
         _positionOffset = _trimStart;
-        _activeStartAt = playing && startAt != null
-            ? startAt - clamped
-            : null;
+        _activeStartAt = playing && startAt != null ? startAt - clamped : null;
       } catch (_) {
         _activeStartAt = null;
       }
@@ -1721,17 +1827,33 @@ class PlayerController extends ChangeNotifier {
   void toggleGapless() {
     gapless = !gapless;
     _prefs.setBool('gapless', gapless);
-    if (!gapless) {
+    if (!gapless && !crossfade) {
       _cancelPendingNext();
     } else {
       _refreshGapless();
-      _scheduleCurrentTrimStop();
+      if (gapless) _scheduleCurrentTrimStop();
     }
     notifyListeners();
   }
 
+  /// Enables or disables crossfading between consecutive tracks and persists
+  /// the setting. With crossfade off, gapless behavior is unchanged.
   void toggleCrossfade() {
     crossfade = !crossfade;
+    _prefs.setBool('crossfade', crossfade);
+    // Re-evaluate the pending hand-off: crossfading off re-arms a plain
+    // gapless hand-off (or cancels it when gapless is also off).
+    _refreshGapless();
+    notifyListeners();
+  }
+
+  /// Sets the crossfade length in seconds (clamped to 1–10) and persists it.
+  void setCrossfadeSeconds(int seconds) {
+    final clamped = seconds.clamp(1, 10);
+    if (clamped == crossfadeSeconds) return;
+    crossfadeSeconds = clamped;
+    _prefs.setInt('crossfadeSeconds', crossfadeSeconds);
+    _refreshGapless();
     notifyListeners();
   }
 
@@ -2482,9 +2604,7 @@ class PlayerController extends ChangeNotifier {
   }
 
   void _applyEqValues(String name, List<double> bands, double preampValue) {
-    eqBands = [
-      for (final b in bands) b.clamp(-20.0, 20.0).toDouble(),
-    ];
+    eqBands = [for (final b in bands) b.clamp(-20.0, 20.0).toDouble()];
     if (eqBands.length != 10) {
       eqBands = List<double>.filled(10, 0);
     }
@@ -2600,6 +2720,19 @@ class _PendingNext {
 
   /// Absolute engine time at which the scheduled voice starts, once scheduled.
   Duration? scheduledAt;
+
+  /// Absolute engine time at which the outgoing voice ends and this voice
+  /// becomes the active track. Equals [scheduledAt] for gapless; for a
+  /// crossfade it is the end of the outgoing content window, [fadeDuration]
+  /// after [scheduledAt].
+  Duration? commitAt;
+
+  /// Whether this pending voice was scheduled as a crossfade (started at
+  /// volume 0 and faded in while the outgoing voice fades out).
+  bool crossfade = false;
+
+  /// Length of the crossfade volume ramps, when [crossfade] is true.
+  Duration fadeDuration = Duration.zero;
 
   /// Engine time between the scheduling call and [scheduledAt].
   Duration wait = Duration.zero;
