@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import 'services/window_effects.dart';
 import 'services/window_fit.dart';
 import 'skin.dart';
 import 'state/player_controller.dart';
@@ -14,8 +15,14 @@ import 'widgets/playlist_window.dart';
 class AmplayerApp extends StatelessWidget {
   final PlayerController controller;
   final DesktopWindowFitter? windowFitter;
+  final DesktopWindowEffects? windowEffects;
 
-  const AmplayerApp({super.key, required this.controller, this.windowFitter});
+  const AmplayerApp({
+    super.key,
+    required this.controller,
+    this.windowFitter,
+    this.windowEffects,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -35,7 +42,11 @@ class AmplayerApp extends StatelessWidget {
           selectionColor: Skin.blueHi.withValues(alpha: 0.35),
         ),
       ),
-      home: PlayerHome(controller: controller, windowFitter: windowFitter),
+      home: PlayerHome(
+        controller: controller,
+        windowFitter: windowFitter,
+        windowEffects: windowEffects,
+      ),
     );
   }
 }
@@ -48,8 +59,14 @@ class AmplayerApp extends StatelessWidget {
 class PlayerHome extends StatefulWidget {
   final PlayerController controller;
   final DesktopWindowFitter? windowFitter;
+  final DesktopWindowEffects? windowEffects;
 
-  const PlayerHome({super.key, required this.controller, this.windowFitter});
+  const PlayerHome({
+    super.key,
+    required this.controller,
+    this.windowFitter,
+    this.windowEffects,
+  });
 
   @override
   State<PlayerHome> createState() => _PlayerHomeState();
@@ -58,27 +75,64 @@ class PlayerHome extends StatefulWidget {
 class _PlayerHomeState extends State<PlayerHome> {
   bool? _fittedShowEq;
   bool? _fittedShowPlaylist;
+  bool? _fittedShadeMain;
+  bool? _fittedShadeEq;
+  bool? _fittedShadePlaylist;
+  double? _fittedZoom;
   Size? _fittedContentSize;
+  bool? _syncedAlwaysOnTop;
 
   void _fitDesktopWindow(PlayerController c, Size contentSize) {
     final fitter = widget.windowFitter;
     if (fitter == null) return;
     if (defaultTargetPlatform == TargetPlatform.android) return;
-    final panelsChanged =
-        _fittedShowEq != c.showEq || _fittedShowPlaylist != c.showPlaylist;
+    final layoutChanged =
+        _fittedShowEq != c.showEq ||
+        _fittedShowPlaylist != c.showPlaylist ||
+        _fittedShadeMain != c.shadeMain ||
+        _fittedShadeEq != c.shadeEq ||
+        _fittedShadePlaylist != c.shadePlaylist ||
+        _fittedZoom != c.zoom;
     final sizeChanged = _fittedContentSize != contentSize;
-    if (!panelsChanged && !sizeChanged) return;
+    if (!layoutChanged && !sizeChanged) return;
     _fittedShowEq = c.showEq;
     _fittedShowPlaylist = c.showPlaylist;
+    _fittedShadeMain = c.shadeMain;
+    _fittedShadeEq = c.shadeEq;
+    _fittedShadePlaylist = c.shadePlaylist;
+    _fittedZoom = c.zoom;
     _fittedContentSize = contentSize;
+    final showEq = c.showEq;
+    final showPlaylist = c.showPlaylist;
+    final shadeMain = c.shadeMain;
+    final shadeEq = c.shadeEq;
+    final shadePlaylist = c.shadePlaylist;
+    final zoom = c.zoom;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       fitter.fit(
         contentSize: contentSize,
         stageWidth: kStageWidth,
-        showEq: c.showEq,
-        showPlaylist: c.showPlaylist,
+        showEq: showEq,
+        showPlaylist: showPlaylist,
+        zoom: zoom,
+        shadeMain: shadeMain,
+        shadeEq: shadeEq,
+        shadePlaylist: shadePlaylist,
       );
+    });
+  }
+
+  void _syncWindowEffects(PlayerController c) {
+    final effects = widget.windowEffects;
+    if (effects == null) return;
+    if (defaultTargetPlatform == TargetPlatform.android) return;
+    if (_syncedAlwaysOnTop == c.alwaysOnTop) return;
+    _syncedAlwaysOnTop = c.alwaysOnTop;
+    final alwaysOnTop = c.alwaysOnTop;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      effects.syncAlwaysOnTop(alwaysOnTop);
     });
   }
 
@@ -89,6 +143,11 @@ class _PlayerHomeState extends State<PlayerHome> {
       builder: (context, _) {
         final c = widget.controller;
         final isAndroid = defaultTargetPlatform == TargetPlatform.android;
+        _syncWindowEffects(c);
+        final shadeMain = !isAndroid && c.shadeMain;
+        final shadeEq = !isAndroid && c.shadeEq;
+        final shadePlaylist = !isAndroid && c.shadePlaylist;
+        final flexiblePlaylist = !isAndroid && c.showPlaylist && !shadePlaylist;
         return AppShortcuts(
           c: c,
           child: Scaffold(
@@ -124,12 +183,16 @@ class _PlayerHomeState extends State<PlayerHome> {
                         // Always fit the width; if the window is briefly too
                         // wide for the minimum playlist height, clip the
                         // bottom instead of showing side bars.
-                        if (!isAndroid && c.showPlaylist) {
+                        if (flexiblePlaylist) {
                           const stageWidth = kStageWidth;
                           final scale = constraints.maxWidth / stageWidth;
                           final designHeight = constraints.maxHeight / scale;
                           final minStageHeight =
-                              fixedStageHeight(showEq: c.showEq) +
+                              fixedStageHeight(
+                                showEq: c.showEq,
+                                shadeMain: shadeMain,
+                                shadeEq: shadeEq,
+                              ) +
                               kPlaylistChromeHeight;
                           final stageHeight = math.max(
                             designHeight,
@@ -146,8 +209,9 @@ class _PlayerHomeState extends State<PlayerHome> {
                                   child: Column(
                                     mainAxisSize: MainAxisSize.max,
                                     children: [
-                                      MainWindow(c: c),
-                                      if (c.showEq) EqualizerWindow(c: c),
+                                      MainWindow(c: c, shaded: shadeMain),
+                                      if (c.showEq)
+                                        EqualizerWindow(c: c, shaded: shadeEq),
                                       Expanded(
                                         child: PlaylistWindow(
                                           c: c,
@@ -211,20 +275,24 @@ class _PlayerHomeState extends State<PlayerHome> {
                               Column(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  MainWindow(c: c),
-                                  if (c.showPlaylist) PlaylistWindow(c: c),
+                                  MainWindow(c: c, shaded: shadeMain),
+                                  if (c.showPlaylist)
+                                    PlaylistWindow(c: c, shaded: shadePlaylist),
                                 ],
                               ),
-                              if (c.showEq) EqualizerWindow(c: c),
+                              if (c.showEq)
+                                EqualizerWindow(c: c, shaded: shadeEq),
                             ],
                           );
                         } else {
                           stage = Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              MainWindow(c: c),
-                              if (c.showEq) EqualizerWindow(c: c),
-                              if (c.showPlaylist) PlaylistWindow(c: c),
+                              MainWindow(c: c, shaded: shadeMain),
+                              if (c.showEq)
+                                EqualizerWindow(c: c, shaded: shadeEq),
+                              if (c.showPlaylist)
+                                PlaylistWindow(c: c, shaded: shadePlaylist),
                             ],
                           );
                         }

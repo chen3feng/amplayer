@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../skin.dart';
@@ -11,13 +12,18 @@ import 'skin_widgets.dart';
 class EqualizerWindow extends StatelessWidget {
   final PlayerController c;
 
-  const EqualizerWindow({super.key, required this.c});
+  /// When true the equalizer is collapsed to its title bar.
+  final bool shaded;
+
+  const EqualizerWindow({super.key, required this.c, this.shaded = false});
 
   @override
   Widget build(BuildContext context) {
+    final isDesktop = defaultTargetPlatform != TargetPlatform.android;
     return WinampWindow(
       title: 'EQUALIZER',
       showGrip: true,
+      shaded: shaded,
       leading: [
         Padding(
           padding: const EdgeInsets.only(right: 2),
@@ -41,6 +47,7 @@ class EqualizerWindow extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 2),
+        if (isDesktop) shadeButton(shaded, c.toggleEqShade),
         titleButton(
           SkinIconType.close,
           c.toggleEqWindow,
