@@ -1,5 +1,6 @@
 import 'package:path/path.dart' as p;
 
+import '../utils/gapless.dart';
 import '../utils/text_encoding.dart';
 
 /// Metadata read from an audio file's tags and stream headers.
@@ -14,6 +15,7 @@ class TrackMetadata {
   final int? channels;
   final int? bitDepth;
   final Duration? duration;
+  final GaplessInfo? gapless;
   final double? replayGainTrackDb;
   final double? replayGainTrackPeak;
   final double? replayGainAlbumDb;
@@ -30,6 +32,7 @@ class TrackMetadata {
     this.channels,
     this.bitDepth,
     this.duration,
+    this.gapless,
     this.replayGainTrackDb,
     this.replayGainTrackPeak,
     this.replayGainAlbumDb,
@@ -47,6 +50,7 @@ class TrackMetadata {
       channels == null &&
       bitDepth == null &&
       duration == null &&
+      gapless == null &&
       replayGainTrackDb == null &&
       replayGainTrackPeak == null &&
       replayGainAlbumDb == null &&
@@ -74,6 +78,10 @@ class Track {
   double? replayGainAlbumDb;
   double? replayGainAlbumPeak;
 
+  /// Encoder delay/padding metadata used to trim MP3 padding and align
+  /// gapless track transitions.
+  GaplessInfo? gapless;
+
   Track({
     required this.id,
     required this.title,
@@ -88,6 +96,7 @@ class Track {
     this.sampleRate,
     this.channels,
     this.bitDepth,
+    this.gapless,
     this.replayGainTrackDb,
     this.replayGainTrackPeak,
     this.replayGainAlbumDb,
@@ -114,6 +123,7 @@ class Track {
     if (m.sampleRate != null && m.sampleRate! > 0) sampleRate = m.sampleRate;
     if (m.channels != null && m.channels! > 0) channels = m.channels;
     if (m.bitDepth != null && m.bitDepth! > 0) bitDepth = m.bitDepth;
+    if (m.gapless != null) gapless = m.gapless;
     if (m.duration != null && m.duration! > Duration.zero) duration = m.duration;
     final trackGain = m.replayGainTrackDb;
     if (trackGain != null && trackGain.isFinite) {
@@ -147,6 +157,7 @@ class Track {
         if (sampleRate != null) 'sampleRate': sampleRate,
         if (channels != null) 'channels': channels,
         if (bitDepth != null) 'bitDepth': bitDepth,
+        if (gapless != null) 'gapless': gapless!.toJson(),
         if (replayGainTrackDb != null) 'replayGainTrackDb': replayGainTrackDb,
         if (replayGainTrackPeak != null)
           'replayGainTrackPeak': replayGainTrackPeak,
@@ -173,6 +184,7 @@ class Track {
       sampleRate: json['sampleRate'] as int?,
       channels: json['channels'] as int?,
       bitDepth: json['bitDepth'] as int?,
+      gapless: GaplessInfo.fromJson(json['gapless']),
       replayGainTrackDb: (json['replayGainTrackDb'] as num?)?.toDouble(),
       replayGainTrackPeak: (json['replayGainTrackPeak'] as num?)?.toDouble(),
       replayGainAlbumDb: (json['replayGainAlbumDb'] as num?)?.toDouble(),

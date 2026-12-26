@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:audio_metadata_reader/audio_metadata_reader.dart';
 
 import '../models/track.dart';
+import 'gapless.dart';
 import 'replaygain.dart';
 import 'text_encoding.dart';
 
@@ -77,10 +78,19 @@ TrackMetadata? _probeSync(String path) {
   // audio_metadata_reader only reports an MP3 duration when a TLEN/APE tag
   // carries one, and misses plain CBR/VBR files that have an ID3v2 tag.
   // Probe the MPEG frames directly so every track shows its length before it
-  // is played.
+  // is played. Also read encoder delay/padding metadata so playback can trim
+  // MP3 encoder delay and trailing padding.
+  GaplessInfo? gapless;
   if (path.toLowerCase().endsWith('.mp3')) {
+    Uint8List? mp3Data;
     try {
-      final mp3 = _probeMp3(file);
+      mp3Data = file.readAsBytesSync();
+      gapless = parseMp3Gapless(mp3Data);
+    } catch (_) {
+      // Ignore malformed streams/tags.
+    }
+    try {
+      final mp3 = _probeMp3(file, mp3Data);
       if (mp3 != null) {
         duration = mp3.duration;
         bitrate = mp3.bitrate;
@@ -89,6 +99,10 @@ TrackMetadata? _probeSync(String path) {
       }
     } catch (_) {
       // Ignore malformed streams.
+    }
+    if (gapless != null && duration != null) {
+      final trimmed = gapless.contentDuration(duration);
+      if (trimmed > Duration.zero) duration = trimmed;
     }
   }
 
@@ -111,6 +125,7 @@ TrackMetadata? _probeSync(String path) {
     channels: channels,
     bitDepth: bitDepth,
     duration: duration,
+    gapless: gapless,
     replayGainTrackDb: replayGain.trackGainDb,
     replayGainTrackPeak: replayGain.trackPeak,
     replayGainAlbumDb: replayGain.albumGainDb,
@@ -976,8 +991,8 @@ int? _findMp3Frame(
   return null;
 }
 
-_Mp3Info? _probeMp3(File file) {
-  final data = file.readAsBytesSync();
+_Mp3Info? _probeMp3(File file, [Uint8List? bytes]) {
+  final data = bytes ?? file.readAsBytesSync();
   if (data.length < 4) return null;
 
   var start = 0;

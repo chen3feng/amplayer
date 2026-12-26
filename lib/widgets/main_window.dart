@@ -149,6 +149,11 @@ class MainWindow extends StatelessWidget {
       checked: c.stopAfterCurrent,
     ),
     skinMenuItem('stop_fade', 'Stop with fadeout'),
+    skinMenuItem(
+      'gapless',
+      'Gapless playback',
+      checked: c.gapless,
+    ),
     const PopupMenuDivider(height: 8),
     skinMenuItem(
       'rg_off',
@@ -249,6 +254,9 @@ class MainWindow extends StatelessWidget {
         break;
       case 'stop_fade':
         await c.stopWithFade();
+        break;
+      case 'gapless':
+        c.toggleGapless();
         break;
       case 'rg_off':
         c.setReplayGainMode(ReplayGainMode.off);
