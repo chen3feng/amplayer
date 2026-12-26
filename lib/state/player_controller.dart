@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/track.dart';
 import '../skin.dart';
+import '../utils/eqf.dart';
 import '../utils/format.dart';
 import '../utils/metadata.dart';
 import 'spectrum_data.dart';
@@ -22,6 +23,36 @@ class EqPreset {
   final List<double> bands;
   final double preamp;
   const EqPreset(this.name, this.bands, this.preamp);
+
+  Map<String, dynamic> toJson() => {
+    'name': name,
+    'bands': bands,
+    'preamp': preamp,
+  };
+
+  static EqPreset? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final name = json['name'];
+    final bandsRaw = json['bands'];
+    final preamp = json['preamp'];
+    if (name is! String ||
+        name.trim().isEmpty ||
+        bandsRaw is! List ||
+        preamp is! num) {
+      return null;
+    }
+    final bands = <double>[];
+    for (final b in bandsRaw) {
+      if (b is! num) return null;
+      bands.add(b.toDouble().clamp(-20.0, 20.0).toDouble());
+    }
+    if (bands.length != 10) return null;
+    return EqPreset(
+      name.trim(),
+      bands,
+      preamp.toDouble().clamp(-20.0, 20.0).toDouble(),
+    );
+  }
 }
 
 const List<String> kEqBandLabels = [
@@ -149,6 +180,9 @@ class PlayerController extends ChangeNotifier {
   List<double> eqBands = List<double>.filled(10, 0);
   String eqPresetName = 'Flat';
 
+  /// User-saved equalizer presets, persisted in SharedPreferences.
+  final List<EqPreset> userPresets = [];
+
   String playlistName = 'PLAYLIST 001';
   String filter = '';
   final Set<int> selected = {};
@@ -258,6 +292,16 @@ class PlayerController extends ChangeNotifier {
       } catch (_) {}
     }
     eqPresetName = _prefs.getString('eqPreset') ?? 'Flat';
+    final userPresetsRaw = _prefs.getString('eqUserPresets');
+    if (userPresetsRaw != null) {
+      try {
+        final list = jsonDecode(userPresetsRaw) as List<dynamic>;
+        for (final e in list) {
+          final preset = EqPreset.fromJson(e);
+          if (preset != null) userPresets.add(preset);
+        }
+      } catch (_) {}
+    }
     showEq = _prefs.getBool('showEq') ?? true;
     showPlaylist = _prefs.getBool('showPlaylist') ?? true;
     final themeName = _prefs.getString('theme');
@@ -1165,13 +1209,65 @@ class PlayerController extends ChangeNotifier {
       (e) => e.name == name,
       orElse: () => kEqPresets.first,
     );
-    eqBands = List<double>.from(preset.bands);
-    preamp = preset.preamp;
+    _applyEqValues(preset.name, preset.bands, preset.preamp);
+  }
+
+  void applyUserPreset(String name) {
+    for (final preset in userPresets) {
+      if (preset.name == name) {
+        _applyEqValues(preset.name, preset.bands, preset.preamp);
+        return;
+      }
+    }
+  }
+
+  /// Applies a preset loaded from a Winamp `.eqf` file.
+  void applyEqfPreset(EqfPreset preset) {
+    _applyEqValues(preset.name, preset.bands, preset.preamp);
+  }
+
+  void _applyEqValues(String name, List<double> bands, double preampValue) {
+    eqBands = [
+      for (final b in bands) b.clamp(-20.0, 20.0).toDouble(),
+    ];
+    if (eqBands.length != 10) {
+      eqBands = List<double>.filled(10, 0);
+    }
+    preamp = preampValue.clamp(-20.0, 20.0).toDouble();
     if (eqAuto) _applyAutoPreamp();
-    eqPresetName = preset.name;
+    eqPresetName = name;
     _saveEq();
     _applyEq();
     _applyVolume();
+    notifyListeners();
+  }
+
+  /// Saves the current bands and preamp as a named user preset, replacing an
+  /// existing user preset with the same name. Returns false for an empty name.
+  bool saveUserPreset(String name) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return false;
+    final preset = EqPreset(trimmed, List<double>.from(eqBands), preamp);
+    final i = userPresets.indexWhere((p) => p.name == trimmed);
+    if (i >= 0) {
+      userPresets[i] = preset;
+    } else {
+      userPresets.add(preset);
+    }
+    eqPresetName = trimmed;
+    _saveUserPresets();
+    _saveEq();
+    notifyListeners();
+    return true;
+  }
+
+  void deleteUserPreset(String name) {
+    final before = userPresets.length;
+    userPresets.removeWhere((p) => p.name == name);
+    if (userPresets.length == before) return;
+    if (eqPresetName == name) eqPresetName = 'Custom';
+    _saveUserPresets();
+    _saveEq();
     notifyListeners();
   }
 
@@ -1193,6 +1289,13 @@ class PlayerController extends ChangeNotifier {
     _prefs.setString('eqPreset', eqPresetName);
     _prefs.setBool('eqEnabled', eqEnabled);
     _prefs.setBool('eqAuto', eqAuto);
+  }
+
+  void _saveUserPresets() {
+    _prefs.setString(
+      'eqUserPresets',
+      jsonEncode(userPresets.map((p) => p.toJson()).toList()),
+    );
   }
 
   void _setError(String msg) {

@@ -86,6 +86,8 @@ class _AppShortcutsState extends State<AppShortcuts> {
             openFolderToPlaylist(context, c),
         const SingleActivator(LogicalKeyboardKey.keyJ): () =>
             showJumpToTrackDialog(context, c),
+        const SingleActivator(LogicalKeyboardKey.digit3, alt: true): () =>
+            showFileInfoDialog(context, c),
         const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
             c.seek(c.position - const Duration(seconds: 5)),
         const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
