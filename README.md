@@ -57,7 +57,8 @@ Each release ships packages for every platform:
   - **Volume slider + mute button** (persisted)
   - **Balance slider (L / R)** (persisted; double-click to center)
   - Eject button opens the native file picker and plays the first new track
-  - Shuffle, repeat (off → all → one) and crossfade toggles
+  - Shuffle, repeat (off → all → one), gapless playback and crossfade
+    (2–5 s, chosen from the main menu) toggles — persisted
   - EQ / ML / PL panel buttons, main menu, About dialog
   - **Keyboard shortcuts** (Winamp-style transport, seek, volume, playlist and
     panel keys — see [Keyboard shortcuts](#keyboard-shortcuts))
@@ -110,9 +111,23 @@ Each release ships packages for every platform:
 | `M` | Mute / unmute |
 | `←` / `→` | Seek back / forward 5 seconds |
 | `↑` / `↓` | Volume up / down 5% |
+| `Numpad 5` | Play / resume |
+| `Numpad 4` / `6` | Previous / next track |
+| `Numpad 1` / `3` | Jump 10 tracks back / forward |
+| `Numpad 7` / `9` | Rewind / fast-forward 5 seconds |
+| `Numpad 8` / `2` | Volume up / down 5% |
+| `Numpad 0` | Open files and play |
+| `Numpad .` | Jump to track |
+| `Ctrl/Cmd+Numpad 0` | Add directory |
 | `L` | Open files and play |
 | `Shift+L` | Add directory (adds every audio file recursively, skipping duplicates) |
 | `J` | Jump to track |
+| `1`–`0` (equalizer focused) | Raise EQ band 1–10 by 1 dB |
+| `Q`–`P` (equalizer focused) | Lower EQ band 1–10 by 1 dB |
+| `` ` `` / `Tab` (equalizer focused) | Raise / lower preamp by 1 dB |
+| `N` (equalizer focused) | Toggle EQ on / off |
+| `A` (equalizer focused) | Toggle EQ auto preamp |
+| `S` (equalizer focused) | Open EQ presets |
 | `↑` / `↓` (playlist focused) | Select previous / next track |
 | `PgUp` / `PgDn` (playlist focused) | Select one page up / down |
 | `Home` / `End` (playlist focused) | Select first / last track |
@@ -121,15 +136,16 @@ Each release ships packages for every platform:
 | `Ctrl/Cmd+I` | Invert selection |
 | `Alt+↑` / `Alt+↓` | Move selected tracks up / down |
 | `Delete` | Remove selected tracks |
-| `Ctrl/Cmd+Shift+1` | Show all panels |
-| `Ctrl/Cmd+Shift+2` | Toggle Equalizer |
-| `Ctrl/Cmd+Shift+3` | Toggle Playlist Editor |
+| `Alt+E` / `Alt+G` / `Alt+L` | Toggle Equalizer / Playlist / show all panels |
+| `Ctrl/Cmd+Shift+1/2/3` | Sort by title / file name / file path |
 | `Alt+S` | Cycle themes (built-ins + loaded JSON / `.wsz` skins) |
 | `F1` | Show the shortcut list |
 
 Shortcuts are suspended while typing in the playlist filter or a dialog field.
 Click the playlist track list to focus it; `↑`/`↓` then select tracks instead of
-changing the volume, and `Enter` plays the selected track.
+changing the volume, and `Enter` plays the selected track. Click the Equalizer
+panel to focus it and use the Winamp EQ keys (`1`–`0`, `Q`–`P`, `` ` ``, `Tab`,
+`N`, `A`, `S`); clicking elsewhere returns to the global shortcuts.
 
 ## Run
 

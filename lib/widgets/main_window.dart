@@ -7,9 +7,19 @@ import '../utils/format.dart';
 import '../utils/replaygain.dart';
 import 'actions.dart';
 import 'digital_display.dart';
+import 'output_device_dialog.dart';
 import 'skin_icons.dart';
 import 'skin_widgets.dart';
 import 'visualizer.dart';
+
+/// Compact main-menu entry so the long W menu still fits on short screens.
+PopupMenuItem<String> _mainMenuItem(
+  String value,
+  String label, {
+  bool checked = false,
+  bool enabled = true,
+}) =>
+    skinMenuItem(value, label, checked: checked, enabled: enabled, height: 30);
 
 /// Main player window: display, spectrum, seek bar and transport controls.
 class MainWindow extends StatelessWidget {
@@ -129,69 +139,71 @@ class MainWindow extends StatelessWidget {
   }
 
   List<PopupMenuEntry<String>> _mainMenuItems(BuildContext context) => [
-    skinMenuItem('add', 'Add files...'),
-    skinMenuItem('add_dir', 'Add dir...'),
-    skinMenuItem('library', 'Media Library'),
-    skinMenuItem('file_info', 'File info...'),
-    const PopupMenuDivider(height: 8),
-    skinMenuItem('new_playlist', 'New playlist'),
-    skinMenuItem('open_playlist', 'Open playlist...'),
-    skinMenuItem('save_playlist', 'Save playlist as M3U...'),
-    skinMenuItem('remove_missing', 'Remove missing files...'),
-    const PopupMenuDivider(height: 8),
-    skinMenuItem('eq', 'Equalizer', checked: c.showEq),
-    skinMenuItem('pl', 'Playlist Editor', checked: c.showPlaylist),
-    skinMenuItem('mute', c.muted ? 'Unmute' : 'Mute', checked: c.muted),
-    skinMenuItem('time_remaining', 'Time remaining', checked: c.timeRemaining),
-    skinMenuItem(
+    _mainMenuItem('add', 'Add files...'),
+    _mainMenuItem('add_dir', 'Add dir...'),
+    _mainMenuItem('library', 'Media Library'),
+    _mainMenuItem('file_info', 'File info...'),
+    const PopupMenuDivider(height: 4),
+    _mainMenuItem('new_playlist', 'New playlist'),
+    _mainMenuItem('open_playlist', 'Open playlist...'),
+    _mainMenuItem('save_playlist', 'Save playlist as M3U...'),
+    _mainMenuItem('remove_missing', 'Remove missing files...'),
+    const PopupMenuDivider(height: 4),
+    _mainMenuItem('eq', 'Equalizer', checked: c.showEq),
+    _mainMenuItem('pl', 'Playlist Editor', checked: c.showPlaylist),
+    _mainMenuItem('output_device', 'Output Device...'),
+    _mainMenuItem('mute', c.muted ? 'Unmute' : 'Mute', checked: c.muted),
+    _mainMenuItem('time_remaining', 'Time remaining', checked: c.timeRemaining),
+    _mainMenuItem(
       'stop_after',
       'Stop after current',
       checked: c.stopAfterCurrent,
     ),
-    skinMenuItem('stop_fade', 'Stop with fadeout'),
-    skinMenuItem(
-      'gapless',
-      'Gapless playback',
-      checked: c.gapless,
+    _mainMenuItem('stop_fade', 'Stop with fadeout'),
+    _mainMenuItem('gapless', 'Gapless playback', checked: c.gapless),
+    _mainMenuItem('crossfade', 'Crossfade', checked: c.crossfade),
+    _mainMenuItem(
+      'crossfade_duration',
+      'Crossfade duration: ${c.crossfadeSeconds}s',
     ),
-    const PopupMenuDivider(height: 8),
-    skinMenuItem(
+    const PopupMenuDivider(height: 4),
+    _mainMenuItem(
       'rg_off',
       'ReplayGain: Off',
       checked: c.replayGainMode == ReplayGainMode.off,
     ),
-    skinMenuItem(
+    _mainMenuItem(
       'rg_track',
       'ReplayGain: Track',
       checked: c.replayGainMode == ReplayGainMode.track,
     ),
-    skinMenuItem(
+    _mainMenuItem(
       'rg_album',
       'ReplayGain: Album',
       checked: c.replayGainMode == ReplayGainMode.album,
     ),
-    const PopupMenuDivider(height: 8),
-    skinMenuItem('jump_time', 'Jump to time...'),
-    const PopupMenuDivider(height: 8),
+    const PopupMenuDivider(height: 4),
+    _mainMenuItem('jump_time', 'Jump to time...'),
+    const PopupMenuDivider(height: 4),
     for (final t in c.availableThemes)
-      skinMenuItem(
+      _mainMenuItem(
         'theme:${t.key}',
         'Theme: ${t.label}',
         checked: c.activeSkinKey == t.key,
       ),
-    skinMenuItem('skin_open', 'Open skin (.wsz)...'),
-    const PopupMenuDivider(height: 8),
-    skinMenuItem('history', 'History...'),
-    skinMenuItem('bookmarks', 'Bookmarks...'),
-    skinMenuItem(
+    _mainMenuItem('skin_open', 'Open skin (.wsz)...'),
+    const PopupMenuDivider(height: 4),
+    _mainMenuItem('history', 'History...'),
+    _mainMenuItem('bookmarks', 'Bookmarks...'),
+    _mainMenuItem(
       'bookmark_current',
       'Bookmark current track',
       checked: c.isCurrentTrackBookmarked,
       enabled: c.currentTrack != null,
     ),
-    skinMenuItem('shortcuts', 'Keyboard shortcuts...'),
-    skinMenuItem('about', 'About amplayer'),
-    skinMenuItem('exit', 'Exit'),
+    _mainMenuItem('shortcuts', 'Keyboard shortcuts...'),
+    _mainMenuItem('about', 'About amplayer'),
+    _mainMenuItem('exit', 'Exit'),
   ];
 
   Future<void> _onMainMenuSelected(BuildContext context, String v) async {
@@ -245,6 +257,9 @@ class MainWindow extends StatelessWidget {
       case 'pl':
         c.togglePlaylistWindow();
         break;
+      case 'output_device':
+        await showOutputDeviceDialog(context, c);
+        break;
       case 'mute':
         c.toggleMute();
         break;
@@ -259,6 +274,12 @@ class MainWindow extends StatelessWidget {
         break;
       case 'gapless':
         c.toggleGapless();
+        break;
+      case 'crossfade':
+        c.toggleCrossfade();
+        break;
+      case 'crossfade_duration':
+        await _showCrossfadeDurationDialog(context);
         break;
       case 'rg_off':
         c.setReplayGainMode(ReplayGainMode.off);
@@ -285,6 +306,59 @@ class MainWindow extends StatelessWidget {
         exitApp();
         break;
     }
+  }
+
+  /// Lets the user pick the crossfade length from the main menu.
+  Future<void> _showCrossfadeDurationDialog(BuildContext context) async {
+    final picked = await showDialog<int>(
+      context: context,
+      barrierColor: const Color(0xAA000000),
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.all(20),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 320),
+          child: WinampWindow(
+            title: 'CROSSFADE DURATION',
+            showGrip: true,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(10, 10, 10, 14),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final s in const [2, 3, 4, 5])
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: SkinButton(
+                        height: 34,
+                        active: c.crossfadeSeconds == s,
+                        onTap: () => Navigator.of(ctx).pop(s),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            GreenLed(on: c.crossfadeSeconds == s, size: 9),
+                            const SizedBox(width: 6),
+                            Text(
+                              'Crossfade duration: ${s}s',
+                              style: SkinText.button(14),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  SkinButton(
+                    height: 30,
+                    onTap: () => Navigator.of(ctx).pop(),
+                    child: Text('Cancel', style: SkinText.button(13)),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    if (picked != null) c.setCrossfadeSeconds(picked);
   }
 
   /// Opens the main menu at [globalPosition] (right-click anywhere in the
@@ -604,7 +678,9 @@ class _ControlsRow extends StatelessWidget {
             SkinIconType.crossfade,
             c.crossfade,
             c.toggleCrossfade,
-            'Crossfade',
+            c.crossfade
+                ? 'Crossfade: on (${c.crossfadeSeconds}s)'
+                : 'Crossfade: off (${c.crossfadeSeconds}s)',
           ),
           const SizedBox(width: 4),
           _smallToggle(
