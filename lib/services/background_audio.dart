@@ -45,7 +45,8 @@ class AmplayerAudioHandler extends BaseAudioHandler {
   void _onControllerChanged() {
     final now = DateTime.now();
     final t = _c.currentTrack;
-    final structural = t?.id != _lastTrackId ||
+    final structural =
+        t?.id != _lastTrackId ||
         _c.playing != _lastPlaying ||
         _c.currentIndex != _lastIndex ||
         _c.duration != _lastDuration ||
@@ -84,15 +85,22 @@ class AmplayerAudioHandler extends BaseAudioHandler {
     }
 
     if (t != null) {
-      mediaItem.add(MediaItem(
-        id: t.id,
-        title: t.title,
-        artist: t.artist.isEmpty ? null : t.artist,
-        album: t.album,
-        genre: t.genre,
-        duration: c.duration > Duration.zero ? c.duration : t.duration,
-        extras: {'path': t.path},
-      ));
+      final meta = c.isStreamTrack ? c.streamMetadata : null;
+      final title = (meta != null && !meta.isEmpty) ? meta.title : t.title;
+      final artist = (meta != null && meta.artist.isNotEmpty)
+          ? meta.artist
+          : (t.artist.isEmpty ? null : t.artist);
+      mediaItem.add(
+        MediaItem(
+          id: t.id,
+          title: title,
+          artist: artist,
+          album: t.album,
+          genre: t.genre,
+          duration: c.duration > Duration.zero ? c.duration : t.duration,
+          extras: {'path': t.path},
+        ),
+      );
     } else {
       mediaItem.add(null);
     }
@@ -101,29 +109,32 @@ class AmplayerAudioHandler extends BaseAudioHandler {
         ? AudioProcessingState.ready
         : AudioProcessingState.idle;
 
-    playbackState.add(PlaybackState(
-      controls: [
-        MediaControl.skipToPrevious,
-        if (c.playing) MediaControl.pause else MediaControl.play,
-        MediaControl.skipToNext,
-        MediaControl.stop,
-      ],
-      systemActions: const {MediaAction.seek},
-      androidCompactActionIndices: const [0, 1, 2],
-      processingState: processing,
-      playing: c.playing,
-      updatePosition: c.position,
-      bufferedPosition: c.duration,
-      speed: 1.0,
-      queueIndex: c.currentIndex >= 0 ? c.currentIndex : null,
-      repeatMode: switch (c.repeat) {
-        LoopMode.one => AudioServiceRepeatMode.one,
-        LoopMode.all => AudioServiceRepeatMode.all,
-        LoopMode.off => AudioServiceRepeatMode.none,
-      },
-      shuffleMode:
-          c.shuffle ? AudioServiceShuffleMode.all : AudioServiceShuffleMode.none,
-    ));
+    playbackState.add(
+      PlaybackState(
+        controls: [
+          MediaControl.skipToPrevious,
+          if (c.playing) MediaControl.pause else MediaControl.play,
+          MediaControl.skipToNext,
+          MediaControl.stop,
+        ],
+        systemActions: const {MediaAction.seek},
+        androidCompactActionIndices: const [0, 1, 2],
+        processingState: processing,
+        playing: c.playing,
+        updatePosition: c.position,
+        bufferedPosition: c.duration,
+        speed: 1.0,
+        queueIndex: c.currentIndex >= 0 ? c.currentIndex : null,
+        repeatMode: switch (c.repeat) {
+          LoopMode.one => AudioServiceRepeatMode.one,
+          LoopMode.all => AudioServiceRepeatMode.all,
+          LoopMode.off => AudioServiceRepeatMode.none,
+        },
+        shuffleMode: c.shuffle
+            ? AudioServiceShuffleMode.all
+            : AudioServiceShuffleMode.none,
+      ),
+    );
   }
 }
 

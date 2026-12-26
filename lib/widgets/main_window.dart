@@ -131,6 +131,7 @@ class MainWindow extends StatelessWidget {
   List<PopupMenuEntry<String>> _mainMenuItems(BuildContext context) => [
     skinMenuItem('add', 'Add files...'),
     skinMenuItem('add_dir', 'Add dir...'),
+    skinMenuItem('open_url', 'Open URL...'),
     skinMenuItem('library', 'Media Library'),
     skinMenuItem('file_info', 'File info...'),
     const PopupMenuDivider(height: 8),
@@ -149,11 +150,7 @@ class MainWindow extends StatelessWidget {
       checked: c.stopAfterCurrent,
     ),
     skinMenuItem('stop_fade', 'Stop with fadeout'),
-    skinMenuItem(
-      'gapless',
-      'Gapless playback',
-      checked: c.gapless,
-    ),
+    skinMenuItem('gapless', 'Gapless playback', checked: c.gapless),
     const PopupMenuDivider(height: 8),
     skinMenuItem(
       'rg_off',
@@ -209,6 +206,9 @@ class MainWindow extends StatelessWidget {
         break;
       case 'add_dir':
         await openFolderToPlaylist(context, c);
+        break;
+      case 'open_url':
+        await showOpenUrlDialog(context, c);
         break;
       case 'library':
         await showMediaLibrary(context, c);
@@ -445,7 +445,7 @@ class _DisplayScreen extends StatelessWidget {
     final trackDuration = track?.duration;
     final title = track == null
         ? 'NO TRACK LOADED'
-        : '${c.currentIndex + 1}. ${track.displayTitle}'
+        : '${c.currentIndex + 1}. ${c.nowPlayingTitle ?? track.displayTitle}'
               '${trackDuration != null ? ' (${fmtDuration(trackDuration)})' : ''}';
     final timeText = c.timeDisplayText;
 
@@ -491,7 +491,7 @@ class _DisplayScreen extends StatelessWidget {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          c.lastError ?? c.infoLine,
+                          c.lastError ?? c.radioStatusText ?? c.infoLine,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
