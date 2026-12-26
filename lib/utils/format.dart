@@ -42,3 +42,29 @@ Duration? parseTimeInput(String input) {
   if (minutes == null || seconds == null || seconds >= 60) return null;
   return Duration(minutes: minutes, seconds: seconds);
 }
+
+/// Playback state shown in the desktop window title.
+enum PlaybackStatus { stopped, playing, paused }
+
+/// Winamp-style window title for the current track and playback state:
+///
+/// * no track: `amplayer`
+/// * playing: `Artist - Title - amplayer`
+/// * paused: `Artist - Title [Paused] - amplayer`
+/// * stopped: `Artist - Title [Stopped] - amplayer`
+///
+/// [trackTitle] is `Track.displayTitle` ("Artist - Title", or just the title
+/// when the artist is unknown), or null when there is no current track.
+String formatWindowTitle({
+  required String? trackTitle,
+  required PlaybackStatus status,
+}) {
+  const appName = 'amplayer';
+  if (trackTitle == null || trackTitle.isEmpty) return appName;
+  final stateSuffix = switch (status) {
+    PlaybackStatus.playing => '',
+    PlaybackStatus.paused => ' [Paused]',
+    PlaybackStatus.stopped => ' [Stopped]',
+  };
+  return '$trackTitle$stateSuffix - $appName';
+}

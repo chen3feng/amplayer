@@ -126,6 +126,7 @@ class MainWindow extends StatelessWidget {
         skinMenuItem('add', 'Add files...'),
         skinMenuItem('add_dir', 'Add dir...'),
         skinMenuItem('library', 'Media Library'),
+        skinMenuItem('file_info', 'File info...'),
         const PopupMenuDivider(height: 8),
         skinMenuItem('eq', 'Equalizer', checked: c.showEq),
         skinMenuItem('pl', 'Playlist Editor', checked: c.showPlaylist),
@@ -174,6 +175,9 @@ class MainWindow extends StatelessWidget {
             break;
           case 'library':
             await showMediaLibrary(context, c);
+            break;
+          case 'file_info':
+            await showFileInfoDialog(context, c);
             break;
           case 'eq':
             c.toggleEqWindow();
