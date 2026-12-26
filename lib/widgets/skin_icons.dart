@@ -430,111 +430,207 @@ class _SkinIconPainter extends CustomPainter {
         break;
 
       case SkinIconType.logo:
-        // Faceted gold mark inspired by the Flutter app icon: two diagonal
-        // ribbons with a folded, darker facet at the lower right.
-        Path poly(List<List<double>> pts) => Path()
-          ..addPolygon([for (final q in pts) Offset(q[0] * u, q[1] * u)], true);
-        final upper = poly([
-          [5.803, 0.500],
-          [8.516, 0.500],
-          [2.721, 6.294],
-          [1.365, 4.938],
-        ]);
-        final lower = poly([
-          [5.803, 4.692],
-          [8.516, 4.692],
-          [4.817, 8.390],
-          [3.461, 7.034],
-        ]);
-        final fold = poly([
-          [3.461, 7.034],
-          [6.173, 7.034],
-          [4.817, 8.390],
-        ]);
-        final deep = poly([
-          [6.173, 7.034],
-          [8.639, 9.500],
-          [5.927, 9.500],
-          [4.817, 8.390],
-        ]);
-        final all = Path()
-          ..addPath(upper, Offset.zero)
-          ..addPath(lower, Offset.zero)
-          ..addPath(fold, Offset.zero)
-          ..addPath(deep, Offset.zero);
-        canvas.drawShadow(all, const Color(0x99000000), 0.8 * u, false);
+        // Miniature of the app icon: a gold rounded badge holding a dark
+        // vinyl record with a gold play triangle.
         final rect = Rect.fromLTWH(0, 0, size.width, size.height);
-        Paint gradient(
-          List<Color> colors,
-          List<double>? stops, {
-          Alignment begin = Alignment.topRight,
-          Alignment end = Alignment.bottomLeft,
-        }) => Paint()
-          ..shader = LinearGradient(
-            begin: begin,
-            end: end,
-            colors: colors,
-            stops: stops,
-          ).createShader(rect)
-          ..isAntiAlias = true;
+        final badge = Path()
+          ..addRRect(
+            RRect.fromLTRBR(
+              0.4 * u,
+              0.4 * u,
+              9.6 * u,
+              9.6 * u,
+              Radius.circular(2.1 * u),
+            ),
+          );
+        canvas.drawShadow(badge, const Color(0x99000000), 0.5 * u, false);
         canvas.drawPath(
-          upper,
-          gradient(
-            [
-              const Color(0xFFFFF4B8),
-              const Color(0xFFF8DF6A),
-              const Color(0xFFE5BC32),
-            ],
-            const [0.0, 0.55, 1.0],
-          ),
+          badge,
+          Paint()
+            ..shader = const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Color(0xFFFFE999),
+                Color(0xFFF7CE4F),
+                Color(0xFFE7A82B),
+                Color(0xFFC98615),
+                Color(0xFFA96A0C),
+              ],
+              stops: [0.0, 0.26, 0.52, 0.78, 1.0],
+            ).createShader(rect)
+            ..isAntiAlias = true,
+        );
+        // Soft sheen on the upper-left of the badge.
+        canvas.save();
+        canvas.clipPath(badge);
+        canvas.drawRect(
+          rect,
+          Paint()
+            ..shader = const RadialGradient(
+              center: Alignment(-0.4, -0.5),
+              radius: 0.9,
+              colors: [Color(0x59FFFFFF), Color(0x00FFFFFF)],
+            ).createShader(rect)
+            ..isAntiAlias = true,
+        );
+        canvas.restore();
+        // Beveled rim, bright on the top-left and dark on the bottom-right.
+        canvas.drawPath(
+          Path()
+            ..addRRect(
+              RRect.fromLTRBR(
+                0.58 * u,
+                0.58 * u,
+                9.42 * u,
+                9.42 * u,
+                Radius.circular(1.92 * u),
+              ),
+            ),
+          Paint()
+            ..shader = const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Color(0xE6FFFFFF),
+                Color(0x00FFFFFF),
+                Color(0x00FFFFFF),
+                Color(0xB37A4A05),
+              ],
+              stops: [0.0, 0.42, 0.58, 1.0],
+            ).createShader(rect)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 0.16 * u
+            ..isAntiAlias = true,
         );
         canvas.drawPath(
-          lower,
-          gradient(
-            [
-              const Color(0xFFFFED9A),
-              const Color(0xFFF2CF4A),
-              const Color(0xFFD3A722),
-            ],
-            const [0.0, 0.55, 1.0],
-          ),
+          badge,
+          Paint()
+            ..color = const Color(0x8C7A4A05)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 0.09 * u
+            ..isAntiAlias = true,
         );
-        canvas.drawPath(
-          fold,
-          gradient([const Color(0xFFD9AE24), const Color(0xFFB58512)], null),
+
+        final discCenter = p(5, 5);
+        final discRect = Rect.fromCircle(center: discCenter, radius: 3.12 * u);
+        canvas.drawCircle(
+          discCenter + Offset(0, 0.16 * u),
+          3.05 * u,
+          Paint()
+            ..color = const Color(0x73000000)
+            ..maskFilter = MaskFilter.blur(BlurStyle.normal, 0.35 * u),
         );
+        canvas.drawCircle(
+          discCenter,
+          3.12 * u,
+          Paint()
+            ..shader = const RadialGradient(
+              center: Alignment(-0.35, -0.4),
+              radius: 0.85,
+              colors: [
+                Color(0xFF3D2C1B),
+                Color(0xFF261C12),
+                Color(0xFF130D08),
+              ],
+              stops: [0.0, 0.55, 1.0],
+            ).createShader(discRect)
+            ..isAntiAlias = true,
+        );
+        canvas.drawCircle(
+          discCenter,
+          3.03 * u,
+          Paint()
+            ..shader = const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Color(0xFFFFF8D8),
+                Color(0xFFF7D062),
+                Color(0xFFDEA126),
+                Color(0xFF9C650B),
+              ],
+              stops: [0.0, 0.32, 0.66, 1.0],
+            ).createShader(discRect)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 0.24 * u
+            ..isAntiAlias = true,
+        );
+        canvas.drawCircle(
+          discCenter,
+          2.92 * u,
+          Paint()
+            ..color = const Color(0x99000000)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 0.08 * u
+            ..isAntiAlias = true,
+        );
+        canvas.drawCircle(
+          discCenter,
+          3.17 * u,
+          Paint()
+            ..color = const Color(0x997A4A05)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 0.07 * u
+            ..isAntiAlias = true,
+        );
+        for (final r in const [2.72, 2.48]) {
+          canvas.drawCircle(
+            discCenter,
+            r * u,
+            Paint()
+              ..color = const Color(0x4DF3CB63)
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 0.07 * u
+              ..isAntiAlias = true,
+          );
+        }
+
+        final tri = Path()
+          ..moveTo(4.15 * u, 3.38 * u)
+          ..lineTo(4.15 * u, 6.62 * u)
+          ..lineTo(6.95 * u, 5.0 * u)
+          ..close();
         canvas.drawPath(
-          deep,
-          gradient(
-            [
-              const Color(0xFFB5891A),
-              const Color(0xFF8A640C),
-              const Color(0xFF5E4204),
-            ],
-            const [0.0, 0.5, 1.0],
+          tri,
+          Paint()
+            ..color = const Color(0x73000000)
+            ..maskFilter = MaskFilter.blur(BlurStyle.normal, 0.22 * u),
+        );
+        final goldFill = Paint()
+          ..shader = const LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-          ),
-        );
-        final outline = Paint()
-          ..color = const Color(0xCC6B4E06)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 0.18 * u
-          ..strokeJoin = StrokeJoin.round
+            colors: [
+              Color(0xFFFFF9DA),
+              Color(0xFFFCE27C),
+              Color(0xFFF3C043),
+              Color(0xFFD2921C),
+            ],
+            stops: [0.0, 0.3, 0.68, 1.0],
+          ).createShader(rect)
           ..isAntiAlias = true;
-        for (final path in [upper, lower, fold, deep]) {
-          canvas.drawPath(path, outline);
-        }
-        // Soft specular edges for a polished metal look.
-        final highlight = Paint()
-          ..color = const Color(0x66FFFFFF)
-          ..strokeWidth = 0.28 * u
+        canvas.drawPath(tri, goldFill);
+        canvas.drawPath(
+          tri,
+          Paint()
+            ..shader = goldFill.shader
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 0.44 * u
+            ..strokeJoin = StrokeJoin.round
+            ..isAntiAlias = true,
+        );
+        canvas.save();
+        canvas.clipPath(tri);
+        final shine = Paint()
+          ..color = const Color(0x47FFFFFF)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 0.1 * u
           ..strokeCap = StrokeCap.round
           ..isAntiAlias = true;
-        canvas.drawLine(p(5.95, 0.78), p(8.25, 0.78), highlight);
-        canvas.drawLine(p(5.55, 0.95), p(1.85, 4.65), highlight);
-        canvas.drawLine(p(5.95, 4.97), p(8.25, 4.97), highlight);
-        canvas.drawLine(p(5.55, 5.15), p(3.75, 6.95), highlight);
+        canvas.drawLine(p(4.36, 3.55), p(4.36, 6.45), shine);
+        canvas.drawLine(p(4.36, 3.55), p(6.78, 5.0), shine);
+        canvas.restore();
         break;
     }
   }

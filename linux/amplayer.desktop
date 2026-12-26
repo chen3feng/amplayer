@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=AmPlayer
+Comment=A Winamp-inspired music player remastered in Flutter
+Exec=amplayer
+Icon=com.chen3feng.amplayer
+Terminal=false
+Categories=AudioVideo;Audio;Player;
+StartupWMClass=com.chen3feng.amplayer
