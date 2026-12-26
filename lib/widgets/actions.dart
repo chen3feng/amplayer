@@ -1326,6 +1326,7 @@ const Set<String> _audioExtensions = {
   '.opus',
   '.aif',
   '.aiff',
+  '.aifc',
   '.wma',
 };
 
@@ -2282,6 +2283,10 @@ const List<(String, String)> _shortcutHelp = [
   ('EQ focused: S', 'Open EQ presets'),
   ('Ctrl/Cmd+H', 'Show play history'),
   ('Ctrl/Cmd+Shift+H', 'Bookmark / unbookmark current track'),
+  ('Ctrl+Alt+Space', 'Global: play / pause (desktop)'),
+  ('Ctrl+Alt+← / →', 'Global: previous / next track (desktop)'),
+  ('Ctrl+Alt+↑ / ↓', 'Global: volume up / down (desktop)'),
+  ('Ctrl+Alt+V', 'Global: stop (desktop)'),
   ('F1', 'Show this help'),
 ];
 
@@ -2363,6 +2368,18 @@ Future<void> showShortcutsDialog(BuildContext context) {
                           ),
                       ],
                     ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Global hotkeys work system-wide, even when amplayer is in '
+                  'the background. Toggle them from the main menu.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: 'BarlowSemiCondensed',
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                    color: Skin.textDim,
                   ),
                 ),
                 const SizedBox(height: 8),
