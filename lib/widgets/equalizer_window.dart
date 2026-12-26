@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../skin.dart';
 import '../state/player_controller.dart';
@@ -9,7 +10,12 @@ import 'skin_widgets.dart';
 
 /// Equalizer window: ON / AUTO toggles, response graph, PRESETS menu,
 /// preamp fader and ten frequency band faders.
-class EqualizerWindow extends StatelessWidget {
+///
+/// Clicking the panel focuses it and enables the Winamp equalizer keys:
+/// `1`–`0` raise bands 1–10, `Q`–`P` lower them, `` ` `` / `Tab` raise / lower
+/// the preamp, `N` toggles ON, `A` toggles AUTO and `S` opens the preset list.
+/// Clicking elsewhere returns focus to the main window shortcuts.
+class EqualizerWindow extends StatefulWidget {
   final PlayerController c;
 
   /// When true the equalizer is collapsed to its title bar.
@@ -18,110 +24,218 @@ class EqualizerWindow extends StatelessWidget {
   const EqualizerWindow({super.key, required this.c, this.shaded = false});
 
   @override
+  State<EqualizerWindow> createState() => _EqualizerWindowState();
+}
+
+class _EqualizerWindowState extends State<EqualizerWindow> {
+  final FocusNode _focusNode = FocusNode(debugLabel: 'equalizer');
+  bool _focused = false;
+
+  static const List<LogicalKeyboardKey> _raiseBandKeys = [
+    LogicalKeyboardKey.digit1,
+    LogicalKeyboardKey.digit2,
+    LogicalKeyboardKey.digit3,
+    LogicalKeyboardKey.digit4,
+    LogicalKeyboardKey.digit5,
+    LogicalKeyboardKey.digit6,
+    LogicalKeyboardKey.digit7,
+    LogicalKeyboardKey.digit8,
+    LogicalKeyboardKey.digit9,
+    LogicalKeyboardKey.digit0,
+  ];
+
+  static const List<LogicalKeyboardKey> _lowerBandKeys = [
+    LogicalKeyboardKey.keyQ,
+    LogicalKeyboardKey.keyW,
+    LogicalKeyboardKey.keyE,
+    LogicalKeyboardKey.keyR,
+    LogicalKeyboardKey.keyT,
+    LogicalKeyboardKey.keyY,
+    LogicalKeyboardKey.keyU,
+    LogicalKeyboardKey.keyI,
+    LogicalKeyboardKey.keyO,
+    LogicalKeyboardKey.keyP,
+  ];
+
+  @override
+  void dispose() {
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  Map<ShortcutActivator, VoidCallback> _eqBindings(BuildContext context) {
+    final c = widget.c;
+    return {
+      for (var i = 0; i < _raiseBandKeys.length; i++)
+        SingleActivator(_raiseBandKeys[i]): () =>
+            c.setBand(i, c.eqBands[i] + 1),
+      for (var i = 0; i < _lowerBandKeys.length; i++)
+        SingleActivator(_lowerBandKeys[i]): () =>
+            c.setBand(i, c.eqBands[i] - 1),
+      const SingleActivator(LogicalKeyboardKey.backquote): () =>
+          c.setPreamp(c.preamp + 1),
+      const SingleActivator(LogicalKeyboardKey.tab): () =>
+          c.setPreamp(c.preamp - 1),
+      const SingleActivator(LogicalKeyboardKey.keyN): c.toggleEqEnabled,
+      const SingleActivator(LogicalKeyboardKey.keyA): c.toggleEqAuto,
+      const SingleActivator(LogicalKeyboardKey.keyS): () =>
+          showEqPresetsDialog(context, c),
+    };
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final c = widget.c;
     final isDesktop = defaultTargetPlatform != TargetPlatform.android;
-    return WinampWindow(
-      title: 'EQUALIZER',
-      showGrip: true,
-      shaded: shaded,
-      leading: [
-        Padding(
-          padding: const EdgeInsets.only(right: 2),
-          child: SkinButton(
-            width: 26,
-            height: 26,
-            onTap: null,
-            child: SkinIcon(SkinIconType.window, size: 14),
-          ),
-        ),
-      ],
-      trailing: [
-        _presetMenu(
-          context,
-          c,
-          tooltip: 'Presets (current: ${c.eqPresetName})',
-          child: SkinButton(
-            width: 26,
-            height: 26,
-            child: const SkinIcon(SkinIconType.maximize, size: 14),
-          ),
-        ),
-        const SizedBox(width: 2),
-        if (isDesktop) shadeButton(shaded, c.toggleEqShade),
-        titleButton(
-          SkinIconType.close,
-          c.toggleEqWindow,
-          tooltip: 'Hide equalizer',
-        ),
-      ],
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(8, 8, 8, 6),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              height: 52,
-              child: Row(
-                children: [
-                  _ledToggle('ON', c.eqEnabled, c.toggleEqEnabled, width: 58),
-                  const SizedBox(width: 6),
-                  _ledToggle('AUTO', c.eqAuto, c.toggleEqAuto, width: 72),
-                  const Spacer(),
-                  Container(
-                    width: 196,
-                    height: 52,
-                    decoration: insetDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [Skin.eqGraphBg[0], Skin.eqGraphBg[1]],
-                      ),
-                    ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(
-                        Skin.insetContentRadius,
-                      ),
-                      child: CustomPaint(
-                        painter: EqGraphPainter(
-                          bands: c.eqBands,
-                          preamp: c.preamp,
-                          enabled: c.eqEnabled,
-                        ),
-                      ),
+    return CallbackShortcuts(
+      bindings: _eqBindings(context),
+      child: Focus(
+        focusNode: _focusNode,
+        onFocusChange: (focused) {
+          if (focused != _focused && mounted) {
+            setState(() => _focused = focused);
+          }
+        },
+        child: TapRegion(
+          onTapOutside: (_) {
+            if (_focusNode.hasFocus) _focusNode.unfocus();
+          },
+          child: Listener(
+            behavior: HitTestBehavior.translucent,
+            onPointerDown: (_) => _focusNode.requestFocus(),
+            child: Container(
+              foregroundDecoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(Skin.windowRadius),
+                border: Border.all(
+                  color: _focused
+                      ? Skin.blueHi.withValues(alpha: 0.75)
+                      : Colors.transparent,
+                  width: 1,
+                ),
+              ),
+              child: WinampWindow(
+                title: 'EQUALIZER',
+                showGrip: true,
+                shaded: widget.shaded,
+                leading: [
+                  Padding(
+                    padding: const EdgeInsets.only(right: 2),
+                    child: SkinButton(
+                      width: 26,
+                      height: 26,
+                      onTap: null,
+                      child: SkinIcon(SkinIconType.window, size: 14),
                     ),
                   ),
-                  const Spacer(),
+                ],
+                trailing: [
                   _presetMenu(
                     context,
                     c,
                     tooltip: 'Presets (current: ${c.eqPresetName})',
                     child: SkinButton(
-                      width: 92,
-                      height: 28,
-                      child: Text('PRESETS', style: SkinText.button(14)),
+                      width: 26,
+                      height: 26,
+                      child: const SkinIcon(SkinIconType.maximize, size: 14),
                     ),
                   ),
+                  const SizedBox(width: 2),
+                  if (isDesktop) shadeButton(widget.shaded, c.toggleEqShade),
+                  titleButton(
+                    SkinIconType.close,
+                    c.toggleEqWindow,
+                    tooltip: 'Hide equalizer',
+                  ),
                 ],
-              ),
-            ),
-            const SizedBox(height: 10),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _preampBlock(c),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 8, 8, 6),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      for (var i = 0; i < kEqBandLabels.length; i++)
-                        _bandColumn(c, i),
+                      SizedBox(
+                        height: 52,
+                        child: Row(
+                          children: [
+                            _ledToggle(
+                              'ON',
+                              c.eqEnabled,
+                              c.toggleEqEnabled,
+                              width: 58,
+                            ),
+                            const SizedBox(width: 6),
+                            _ledToggle(
+                              'AUTO',
+                              c.eqAuto,
+                              c.toggleEqAuto,
+                              width: 72,
+                            ),
+                            const Spacer(),
+                            Container(
+                              width: 196,
+                              height: 52,
+                              decoration: insetDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: [
+                                    Skin.eqGraphBg[0],
+                                    Skin.eqGraphBg[1],
+                                  ],
+                                ),
+                              ),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(
+                                  Skin.insetContentRadius,
+                                ),
+                                child: CustomPaint(
+                                  painter: EqGraphPainter(
+                                    bands: c.eqBands,
+                                    preamp: c.preamp,
+                                    enabled: c.eqEnabled,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const Spacer(),
+                            _presetMenu(
+                              context,
+                              c,
+                              tooltip: 'Presets (current: ${c.eqPresetName})',
+                              child: SkinButton(
+                                width: 92,
+                                height: 28,
+                                child: Text(
+                                  'PRESETS',
+                                  style: SkinText.button(14),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _preampBlock(c),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                for (var i = 0; i < kEqBandLabels.length; i++)
+                                  _bandColumn(c, i),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
                     ],
                   ),
                 ),
-              ],
+              ),
             ),
-          ],
+          ),
         ),
       ),
     );

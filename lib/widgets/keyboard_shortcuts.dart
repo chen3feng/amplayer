@@ -86,7 +86,8 @@ class _AppShortcutsState extends State<AppShortcuts> {
           LogicalKeyboardKey.keyV,
           meta: true,
           shift: true,
-        ): () => c.stopWithFade(),
+        ): () =>
+            c.stopWithFade(),
         const SingleActivator(LogicalKeyboardKey.keyB): () => c.next(),
         const SingleActivator(LogicalKeyboardKey.keyT, control: true):
             c.toggleTimeDisplay,
@@ -125,10 +126,6 @@ class _AppShortcutsState extends State<AppShortcuts> {
             c.resetZoom,
         const SingleActivator(LogicalKeyboardKey.digit0, meta: true):
             c.resetZoom,
-        const SingleActivator(LogicalKeyboardKey.numpad0, control: true):
-            c.resetZoom,
-        const SingleActivator(LogicalKeyboardKey.numpad0, meta: true):
-            c.resetZoom,
         const SingleActivator(LogicalKeyboardKey.keyD, control: true):
             c.toggleDoubleSize,
         const SingleActivator(LogicalKeyboardKey.keyD, meta: true):
@@ -139,6 +136,33 @@ class _AppShortcutsState extends State<AppShortcuts> {
             c.togglePlaylistWindow,
         const SingleActivator(LogicalKeyboardKey.keyL, alt: true):
             c.showAllPanels,
+        const SingleActivator(LogicalKeyboardKey.keyS, alt: true): c.cycleTheme,
+        // Winamp numpad keys (laid out like a remote: 8/2 volume, 4/6 track,
+        // 7/9 seek, 5 play, 1/3 jump 10 tracks, 0 open file).
+        const SingleActivator(LogicalKeyboardKey.numpad0): () =>
+            ejectPickFiles(context, c),
+        const SingleActivator(LogicalKeyboardKey.numpad0, control: true): () =>
+            openFolderToPlaylist(context, c),
+        const SingleActivator(LogicalKeyboardKey.numpad0, meta: true): () =>
+            openFolderToPlaylist(context, c),
+        const SingleActivator(LogicalKeyboardKey.numpad1): () =>
+            c.skipTracks(-10),
+        const SingleActivator(LogicalKeyboardKey.numpad2): () =>
+            c.setVolume(c.volume - 0.05),
+        const SingleActivator(LogicalKeyboardKey.numpad3): () =>
+            c.skipTracks(10),
+        const SingleActivator(LogicalKeyboardKey.numpad4): () => c.previous(),
+        const SingleActivator(LogicalKeyboardKey.numpad5): () =>
+            c.playOrResume(),
+        const SingleActivator(LogicalKeyboardKey.numpad6): () => c.next(),
+        const SingleActivator(LogicalKeyboardKey.numpad7): () =>
+            c.seek(c.position - const Duration(seconds: 5)),
+        const SingleActivator(LogicalKeyboardKey.numpad8): () =>
+            c.setVolume(c.volume + 0.05),
+        const SingleActivator(LogicalKeyboardKey.numpad9): () =>
+            c.seek(c.position + const Duration(seconds: 5)),
+        const SingleActivator(LogicalKeyboardKey.numpadDecimal): () =>
+            showJumpToTrackDialog(context, c),
         const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
             c.seek(c.position - const Duration(seconds: 5)),
         const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
