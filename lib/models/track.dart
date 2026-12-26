@@ -12,6 +12,7 @@ class TrackMetadata {
   final int? bitrate; // kbps
   final int? sampleRate; // Hz
   final int? channels;
+  final int? bitDepth;
   final Duration? duration;
 
   const TrackMetadata({
@@ -23,6 +24,7 @@ class TrackMetadata {
     this.bitrate,
     this.sampleRate,
     this.channels,
+    this.bitDepth,
     this.duration,
   });
 
@@ -35,6 +37,7 @@ class TrackMetadata {
       bitrate == null &&
       sampleRate == null &&
       channels == null &&
+      bitDepth == null &&
       duration == null;
 }
 
@@ -53,6 +56,7 @@ class Track {
   int? bitrate; // kbps
   int? sampleRate; // Hz
   int? channels;
+  int? bitDepth;
 
   Track({
     required this.id,
@@ -67,6 +71,7 @@ class Track {
     this.bitrate,
     this.sampleRate,
     this.channels,
+    this.bitDepth,
   });
 
   String get displayTitle {
@@ -88,6 +93,7 @@ class Track {
     if (m.bitrate != null && m.bitrate! > 0) bitrate = m.bitrate;
     if (m.sampleRate != null && m.sampleRate! > 0) sampleRate = m.sampleRate;
     if (m.channels != null && m.channels! > 0) channels = m.channels;
+    if (m.bitDepth != null && m.bitDepth! > 0) bitDepth = m.bitDepth;
     if (m.duration != null && m.duration! > Duration.zero) duration = m.duration;
   }
 
@@ -104,6 +110,7 @@ class Track {
         if (bitrate != null) 'bitrate': bitrate,
         if (sampleRate != null) 'sampleRate': sampleRate,
         if (channels != null) 'channels': channels,
+        if (bitDepth != null) 'bitDepth': bitDepth,
       };
 
   factory Track.fromJson(Map<String, dynamic> json) {
@@ -123,6 +130,7 @@ class Track {
       bitrate: json['bitrate'] as int?,
       sampleRate: json['sampleRate'] as int?,
       channels: json['channels'] as int?,
+      bitDepth: json['bitDepth'] as int?,
     );
   }
 
@@ -140,6 +148,7 @@ class Track {
         bitrate: 352,
         sampleRate: 22050,
         channels: 1,
+        bitDepth: 16,
       );
 
   /// Derives artist / title from a file name such as "Artist - Title.mp3".

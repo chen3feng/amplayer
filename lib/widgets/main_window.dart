@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../skin.dart';
@@ -17,102 +18,268 @@ class MainWindow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return WinampWindow(
-      title: 'AMPLAYER',
-      leading: [
-        _mainMenuButton(
-          context,
-          child: SkinButton(
-            width: 26,
-            height: 26,
-            tooltip: 'Main menu',
-            child: Text('W', style: SkinText.button(17).copyWith(height: 1.0)),
-          ),
-        ),
-        _mainMenuButton(
-          context,
-          child: SkinButton(
-            width: 26,
-            height: 26,
-            tooltip: 'Main menu',
-            child: const SkinIcon(SkinIconType.arrowDown, size: 13),
-          ),
-        ),
-      ],
-      trailing: [
-        titleButton(SkinIconType.minimize, () {
-          if (c.showEq) c.toggleEqWindow();
-          if (c.showPlaylist) c.togglePlaylistWindow();
-        }, tooltip: 'Collapse panels'),
-        titleButton(SkinIconType.close, exitApp, tooltip: 'Exit'),
-      ],
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              height: 160,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(child: _DisplayScreen(c: c)),
-                  const SizedBox(width: 8),
-                  SizedBox(
-                    width: 182,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        _VolumeControl(c: c),
-                        const SizedBox(height: 4),
-                        _BalanceControl(c: c),
-                        const Spacer(),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            _panelButton(
-                              'EQ',
-                              c.showEq,
-                              c.toggleEqWindow,
-                              tooltip: 'Equalizer',
-                            ),
-                            const SizedBox(width: 4),
-                            _panelButton(
-                              'ML',
-                              false,
-                              () => showMediaLibrary(context, c),
-                              tooltip: 'Media Library',
-                            ),
-                            const SizedBox(width: 4),
-                            _panelButton(
-                              'PL',
-                              c.showPlaylist,
-                              c.togglePlaylistWindow,
-                              tooltip: 'Playlist Editor',
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                      ],
-                    ),
-                  ),
-                ],
+    return Listener(
+      onPointerDown: (event) {
+        if ((event.buttons & kSecondaryMouseButton) != 0) {
+          _showMainMenuAt(context, event.position);
+        }
+      },
+      child: WinampWindow(
+        title: 'AMPLAYER',
+        leading: [
+          _mainMenuButton(
+            context,
+            child: SkinButton(
+              width: 26,
+              height: 26,
+              tooltip: 'Main menu',
+              child: Text(
+                'W',
+                style: SkinText.button(17).copyWith(height: 1.0),
               ),
             ),
-            const SizedBox(height: 6),
-            SeekBar(
-              value: c.duration.inMilliseconds > 0
-                  ? c.position.inMilliseconds / c.duration.inMilliseconds
-                  : 0.0,
-              onChangeEnd: c.seekFraction,
-              enabled: c.duration.inMilliseconds > 0,
+          ),
+          _mainMenuButton(
+            context,
+            child: SkinButton(
+              width: 26,
+              height: 26,
+              tooltip: 'Main menu',
+              child: const SkinIcon(SkinIconType.arrowDown, size: 13),
             ),
-            const SizedBox(height: 6),
-            _ControlsRow(c: c),
-          ],
+          ),
+        ],
+        trailing: [
+          titleButton(SkinIconType.minimize, () {
+            if (c.showEq) c.toggleEqWindow();
+            if (c.showPlaylist) c.togglePlaylistWindow();
+          }, tooltip: 'Collapse panels'),
+          titleButton(SkinIconType.close, exitApp, tooltip: 'Exit'),
+        ],
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                height: 160,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(child: _DisplayScreen(c: c)),
+                    const SizedBox(width: 8),
+                    SizedBox(
+                      width: 182,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          _VolumeControl(c: c),
+                          const SizedBox(height: 4),
+                          _BalanceControl(c: c),
+                          const Spacer(),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              _panelButton(
+                                'EQ',
+                                c.showEq,
+                                c.toggleEqWindow,
+                                tooltip: 'Equalizer',
+                              ),
+                              const SizedBox(width: 4),
+                              _panelButton(
+                                'ML',
+                                false,
+                                () => showMediaLibrary(context, c),
+                                tooltip: 'Media Library',
+                              ),
+                              const SizedBox(width: 4),
+                              _panelButton(
+                                'PL',
+                                c.showPlaylist,
+                                c.togglePlaylistWindow,
+                                tooltip: 'Playlist Editor',
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 6),
+              SeekBar(
+                value: c.duration.inMilliseconds > 0
+                    ? c.position.inMilliseconds / c.duration.inMilliseconds
+                    : 0.0,
+                onChangeEnd: c.seekFraction,
+                onSeekRelative: (delta) => c.seek(c.position + delta),
+                enabled: c.duration.inMilliseconds > 0,
+              ),
+              const SizedBox(height: 6),
+              _ControlsRow(c: c),
+            ],
+          ),
         ),
       ),
     );
+  }
+
+  List<PopupMenuEntry<String>> _mainMenuItems(BuildContext context) => [
+    skinMenuItem('add', 'Add files...'),
+    skinMenuItem('add_dir', 'Add dir...'),
+    skinMenuItem('library', 'Media Library'),
+    skinMenuItem('file_info', 'File info...'),
+    const PopupMenuDivider(height: 8),
+    skinMenuItem('new_playlist', 'New playlist'),
+    skinMenuItem('open_playlist', 'Open playlist...'),
+    skinMenuItem('save_playlist', 'Save playlist as M3U...'),
+    skinMenuItem('remove_missing', 'Remove missing files...'),
+    const PopupMenuDivider(height: 8),
+    skinMenuItem('eq', 'Equalizer', checked: c.showEq),
+    skinMenuItem('pl', 'Playlist Editor', checked: c.showPlaylist),
+    skinMenuItem('mute', c.muted ? 'Unmute' : 'Mute', checked: c.muted),
+    skinMenuItem('time_remaining', 'Time remaining', checked: c.timeRemaining),
+    skinMenuItem(
+      'stop_after',
+      'Stop after current',
+      checked: c.stopAfterCurrent,
+    ),
+    skinMenuItem('stop_fade', 'Stop with fadeout'),
+    const PopupMenuDivider(height: 8),
+    skinMenuItem('jump_time', 'Jump to time...'),
+    const PopupMenuDivider(height: 8),
+    skinMenuItem(
+      'theme_original',
+      'Theme: Original',
+      checked: c.theme == AppTheme.original,
+    ),
+    skinMenuItem(
+      'theme_bento',
+      'Theme: Bento',
+      checked: c.theme == AppTheme.bento,
+    ),
+    skinMenuItem(
+      'theme_modern',
+      'Theme: Modern',
+      checked: c.theme == AppTheme.modern,
+    ),
+    const PopupMenuDivider(height: 8),
+    skinMenuItem('history', 'History...'),
+    skinMenuItem('bookmarks', 'Bookmarks...'),
+    skinMenuItem(
+      'bookmark_current',
+      'Bookmark current track',
+      checked: c.isCurrentTrackBookmarked,
+      enabled: c.currentTrack != null,
+    ),
+    skinMenuItem('shortcuts', 'Keyboard shortcuts...'),
+    skinMenuItem('about', 'About amplayer'),
+    skinMenuItem('exit', 'Exit'),
+  ];
+
+  Future<void> _onMainMenuSelected(BuildContext context, String v) async {
+    switch (v) {
+      case 'add':
+        await ejectPickFiles(context, c);
+        break;
+      case 'add_dir':
+        await openFolderToPlaylist(context, c);
+        break;
+      case 'library':
+        await showMediaLibrary(context, c);
+        break;
+      case 'history':
+        await showHistoryDialog(context, c);
+        break;
+      case 'bookmarks':
+        await showBookmarksDialog(context, c);
+        break;
+      case 'bookmark_current':
+        c.toggleCurrentTrackBookmark();
+        break;
+      case 'file_info':
+        await showFileInfoDialog(context, c);
+        break;
+      case 'new_playlist':
+        await newPlaylistAction(context, c);
+        break;
+      case 'open_playlist':
+        await openPlaylistFile(context, c);
+        break;
+      case 'save_playlist':
+        await exportPlaylistFile(c);
+        break;
+      case 'remove_missing':
+        await removeMissingFilesAction(context, c);
+        break;
+      case 'eq':
+        c.toggleEqWindow();
+        break;
+      case 'pl':
+        c.togglePlaylistWindow();
+        break;
+      case 'mute':
+        c.toggleMute();
+        break;
+      case 'time_remaining':
+        c.toggleTimeDisplay();
+        break;
+      case 'stop_after':
+        c.toggleStopAfterCurrent();
+        break;
+      case 'stop_fade':
+        await c.stopWithFade();
+        break;
+      case 'jump_time':
+        await showJumpToTimeDialog(context, c);
+        break;
+      case 'theme_original':
+        c.setTheme(AppTheme.original);
+        break;
+      case 'theme_bento':
+        c.setTheme(AppTheme.bento);
+        break;
+      case 'theme_modern':
+        c.setTheme(AppTheme.modern);
+        break;
+      case 'shortcuts':
+        await showShortcutsDialog(context);
+        break;
+      case 'about':
+        await showAbout(context);
+        break;
+      case 'exit':
+        exitApp();
+        break;
+    }
+  }
+
+  /// Opens the main menu at [globalPosition] (right-click anywhere in the
+  /// main window), styled the same as the menu button popup.
+  Future<void> _showMainMenuAt(
+    BuildContext context,
+    Offset globalPosition,
+  ) async {
+    final overlay = Overlay.of(context).context.findRenderObject();
+    if (overlay is! RenderBox) return;
+    final position = RelativeRect.fromRect(
+      Rect.fromPoints(globalPosition, globalPosition),
+      Offset.zero & overlay.size,
+    );
+    final selected = await showMenu<String>(
+      context: context,
+      position: position,
+      items: _mainMenuItems(context),
+      color: Skin.menuBg,
+      surfaceTintColor: Colors.transparent,
+      elevation: 8,
+      shape: Skin.menuShape,
+    );
+    if (selected == null || !context.mounted) return;
+    await _onMainMenuSelected(context, selected);
   }
 
   PopupMenuButton<String> _mainMenuButton(
@@ -122,92 +289,8 @@ class MainWindow extends StatelessWidget {
     return skinMenu(
       tooltip: 'Main menu',
       child: child,
-      itemBuilder: (context) => [
-        skinMenuItem('add', 'Add files...'),
-        skinMenuItem('add_dir', 'Add dir...'),
-        skinMenuItem('library', 'Media Library'),
-        const PopupMenuDivider(height: 8),
-        skinMenuItem('new_playlist', 'New playlist'),
-        skinMenuItem('open_playlist', 'Open playlist...'),
-        skinMenuItem('save_playlist', 'Save playlist as M3U...'),
-        skinMenuItem('remove_missing', 'Remove missing files...'),
-        const PopupMenuDivider(height: 8),
-        skinMenuItem('eq', 'Equalizer', checked: c.showEq),
-        skinMenuItem('pl', 'Playlist Editor', checked: c.showPlaylist),
-        skinMenuItem('mute', c.muted ? 'Unmute' : 'Mute', checked: c.muted),
-        const PopupMenuDivider(height: 8),
-        skinMenuItem(
-          'theme_original',
-          'Theme: Original',
-          checked: c.theme == AppTheme.original,
-        ),
-        skinMenuItem(
-          'theme_bento',
-          'Theme: Bento',
-          checked: c.theme == AppTheme.bento,
-        ),
-        skinMenuItem(
-          'theme_modern',
-          'Theme: Modern',
-          checked: c.theme == AppTheme.modern,
-        ),
-        const PopupMenuDivider(height: 8),
-        skinMenuItem('shortcuts', 'Keyboard shortcuts...'),
-        skinMenuItem('about', 'About amplayer'),
-        skinMenuItem('exit', 'Exit'),
-      ],
-      onSelected: (v) async {
-        switch (v) {
-          case 'add':
-            await ejectPickFiles(context, c);
-            break;
-          case 'add_dir':
-            await openFolderToPlaylist(context, c);
-            break;
-          case 'library':
-            await showMediaLibrary(context, c);
-            break;
-          case 'new_playlist':
-            await newPlaylistAction(context, c);
-            break;
-          case 'open_playlist':
-            await openPlaylistFile(context, c);
-            break;
-          case 'save_playlist':
-            await exportPlaylistFile(c);
-            break;
-          case 'remove_missing':
-            await removeMissingFilesAction(context, c);
-            break;
-          case 'eq':
-            c.toggleEqWindow();
-            break;
-          case 'pl':
-            c.togglePlaylistWindow();
-            break;
-          case 'mute':
-            c.toggleMute();
-            break;
-          case 'theme_original':
-            c.setTheme(AppTheme.original);
-            break;
-          case 'theme_bento':
-            c.setTheme(AppTheme.bento);
-            break;
-          case 'theme_modern':
-            c.setTheme(AppTheme.modern);
-            break;
-          case 'shortcuts':
-            await showShortcutsDialog(context);
-            break;
-          case 'about':
-            await showAbout(context);
-            break;
-          case 'exit':
-            exitApp();
-            break;
-        }
-      },
+      itemBuilder: _mainMenuItems,
+      onSelected: (v) => _onMainMenuSelected(context, v),
     );
   }
 
@@ -330,7 +413,7 @@ class _DisplayScreen extends StatelessWidget {
         ? 'NO TRACK LOADED'
         : '${c.currentIndex + 1}. ${track.displayTitle}'
               '${trackDuration != null ? ' (${fmtDuration(trackDuration)})' : ''}';
-    final elapsed = fmtDuration(c.position);
+    final timeText = c.timeDisplayText;
 
     return Container(
       decoration: screenDecoration(),
@@ -345,7 +428,20 @@ class _DisplayScreen extends StatelessWidget {
                 children: [
                   _PlayIndicator(playing: c.playing),
                   const SizedBox(width: 8),
-                  SevenSegmentDisplay(text: elapsed, height: 42),
+                  Tooltip(
+                    message: c.timeRemaining
+                        ? 'Show elapsed time'
+                        : 'Show remaining time',
+                    waitDuration: const Duration(milliseconds: 450),
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: c.toggleTimeDisplay,
+                      child: MouseRegion(
+                        cursor: SystemMouseCursors.click,
+                        child: SevenSegmentDisplay(text: timeText, height: 42),
+                      ),
+                    ),
+                  ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Column(

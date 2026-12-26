@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:amplayer/app.dart';
 import 'package:amplayer/models/track.dart';
+import 'package:amplayer/services/window_title.dart';
 import 'package:amplayer/skin.dart';
 import 'package:amplayer/state/player_controller.dart';
 import 'package:amplayer/state/spectrum_data.dart';
@@ -101,6 +103,110 @@ void main() {
     expect(fmtDuration(const Duration(minutes: 7, seconds: 5)), '7:05');
   });
 
+  test('formatWindowTitle formats Winamp-style titles', () {
+    expect(
+      formatWindowTitle(trackTitle: null, status: PlaybackStatus.stopped),
+      'amplayer',
+    );
+    expect(
+      formatWindowTitle(trackTitle: '', status: PlaybackStatus.playing),
+      'amplayer',
+    );
+    expect(
+      formatWindowTitle(
+        trackTitle: 'Artist - Title',
+        status: PlaybackStatus.playing,
+      ),
+      'Artist - Title - amplayer',
+    );
+    expect(
+      formatWindowTitle(
+        trackTitle: 'Artist - Title',
+        status: PlaybackStatus.paused,
+      ),
+      'Artist - Title [Paused] - amplayer',
+    );
+    expect(
+      formatWindowTitle(
+        trackTitle: 'Artist - Title',
+        status: PlaybackStatus.stopped,
+      ),
+      'Artist - Title [Stopped] - amplayer',
+    );
+    expect(
+      formatWindowTitle(
+        trackTitle: 'untitled track',
+        status: PlaybackStatus.playing,
+      ),
+      'untitled track - amplayer',
+    );
+  });
+
+  test('playbackStatus tracks playing, paused and stopped', () async {
+    final c = await _testController();
+    expect(c.playbackStatus, PlaybackStatus.stopped);
+    await c.playIndex(0);
+    expect(c.playbackStatus, PlaybackStatus.playing);
+    await c.pause();
+    expect(c.playbackStatus, PlaybackStatus.paused);
+    await c.stop();
+    expect(c.playbackStatus, PlaybackStatus.stopped);
+  });
+
+  test('WindowTitleSync updates the title only when it changes', () async {
+    final c = await _testController();
+    final titles = <String>[];
+    final sync = WindowTitleSync(
+      c,
+      setTitle: (title) async => titles.add(title),
+    );
+    addTearDown(sync.dispose);
+
+    await sync.applyCurrent();
+    expect(titles, ['amplayer - Retro Synth Demo [Stopped] - amplayer']);
+
+    // Unrelated controller notifications (position, volume, filters) must not
+    // reach the native window manager.
+    c.setVolume(0.5);
+    c.setFilter('retro');
+    await Future<void>.delayed(Duration.zero);
+    expect(titles.length, 1);
+
+    await c.playIndex(0);
+    await Future<void>.delayed(Duration.zero);
+    expect(titles.last, 'amplayer - Retro Synth Demo - amplayer');
+
+    // Pausing twice is a single title change.
+    await c.pause();
+    await c.pause();
+    await Future<void>.delayed(Duration.zero);
+    expect(titles.last, 'amplayer - Retro Synth Demo [Paused] - amplayer');
+
+    await c.stop();
+    await Future<void>.delayed(Duration.zero);
+    expect(titles.last, 'amplayer - Retro Synth Demo [Stopped] - amplayer');
+    expect(titles.length, 4);
+
+    // No current track falls back to the plain app name.
+    c.clearPlaylist();
+    await Future<void>.delayed(Duration.zero);
+    expect(titles.last, 'amplayer');
+  });
+
+  test('WindowTitleSync swallows platform channel errors', () async {
+    final c = await _testController();
+    final sync = WindowTitleSync(
+      c,
+      setTitle: (_) async => throw MissingPluginException('no window manager'),
+    );
+    addTearDown(sync.dispose);
+    await sync.applyCurrent();
+    await c.playIndex(0);
+    await Future<void>.delayed(Duration.zero);
+    await c.stop();
+    await Future<void>.delayed(Duration.zero);
+  });
+
   test('Equalizer presets update bands and auto preamp', () async {
     final c = await _testController();
     c.applyPreset('Rock');
@@ -178,6 +284,8 @@ void main() {
       await tester.tap(find.byTooltip('Main menu').first);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
+      await tester.ensureVisible(find.text(label));
+      await tester.pump();
       await tester.tap(find.text(label));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
@@ -231,6 +339,150 @@ void main() {
 
     Skin.applyTheme(AppTheme.modern);
     expect(SkinText.button().shadows, isNull);
+  });
+
+  testWidgets('Right-click in the main window opens the main menu', (
+    tester,
+  ) async {
+    final c = await _testController();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: AnimatedBuilder(
+              animation: c,
+              builder: (_, _) => MainWindow(c: c),
+            ),
+          ),
+        ),
+      ),
+    );
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byType(MainWindow)),
+      kind: PointerDeviceKind.mouse,
+      buttons: kSecondaryButton,
+    );
+    await gesture.up();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('About amplayer'), findsOneWidget);
+    expect(find.text('Media Library'), findsOneWidget);
+    expect(find.text('Add dir...'), findsOneWidget);
+    expect(find.text('File info...'), findsOneWidget);
+    expect(find.text('Time remaining'), findsOneWidget);
+    expect(find.text('Stop after current'), findsOneWidget);
+    expect(find.text('Stop with fadeout'), findsOneWidget);
+    expect(find.text('Jump to time...'), findsOneWidget);
+    expect(find.text('History...'), findsOneWidget);
+    expect(find.text('Bookmarks...'), findsOneWidget);
+    expect(find.text('Bookmark current track'), findsOneWidget);
+
+    expect(c.showEq, isTrue);
+    await tester.tap(find.text('Equalizer'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(c.showEq, isFalse);
+  });
+
+  testWidgets('Mouse wheel adjusts volume, balance and seeks', (tester) async {
+    final c = await _testController();
+    c.playlist.clear();
+    c.playlist.add(
+      Track(
+        id: 'long',
+        title: 'Long',
+        artist: 'Artist',
+        path: '/music/long.mp3',
+        duration: const Duration(minutes: 4),
+      ),
+    );
+    await c.playIndex(0);
+    c.setVolume(0.5);
+    c.setBalance(0.0);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: AnimatedBuilder(
+              animation: c,
+              builder: (_, _) => MainWindow(c: c),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final pointer = TestPointer(1, PointerDeviceKind.mouse);
+    Future<void> scrollAt(Finder finder, double dy) async {
+      pointer.hover(tester.getCenter(finder));
+      await tester.sendEventToBinding(pointer.scroll(Offset(0, dy)));
+      await tester.pump();
+    }
+
+    await scrollAt(find.byType(VolumeSlider), -120);
+    expect(c.volume, closeTo(0.55, 1e-9));
+    await scrollAt(find.byType(VolumeSlider), 120);
+    expect(c.volume, closeTo(0.5, 1e-9));
+    c.setVolume(0.98);
+    await tester.pump();
+    await scrollAt(find.byType(VolumeSlider), -120);
+    expect(c.volume, 1.0);
+
+    await scrollAt(find.byType(BalanceSlider), -120);
+    expect(c.balance, closeTo(0.05, 1e-9));
+    await scrollAt(find.byType(BalanceSlider), 120);
+    await scrollAt(find.byType(BalanceSlider), 120);
+    expect(c.balance, closeTo(-0.05, 1e-9));
+
+    // Seek ±5 s, clamped to the track bounds.
+    await scrollAt(find.byType(SeekBar), -120);
+    expect(c.position, const Duration(seconds: 5));
+    await scrollAt(find.byType(SeekBar), 120);
+    expect(c.position, Duration.zero);
+    await scrollAt(find.byType(SeekBar), 120);
+    expect(c.position, Duration.zero);
+    await c.seek(const Duration(minutes: 4) - const Duration(seconds: 2));
+    await tester.pump();
+    await scrollAt(find.byType(SeekBar), -120);
+    expect(c.position, const Duration(minutes: 4));
+
+    // Let the balance slider's double-tap recognizer time out.
+    await tester.pump(const Duration(milliseconds: 400));
+  });
+
+  testWidgets('Alt+E / Alt+G / Alt+L toggle panels', (tester) async {
+    final c = await _testController();
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    tester.view.physicalSize = const Size(1200, 800);
+    tester.view.devicePixelRatio = 1.0;
+    await tester.pumpWidget(AmplayerApp(controller: c));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.takeException(), isNull);
+    expect(c.showEq, isTrue);
+    expect(c.showPlaylist, isTrue);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyE);
+    await tester.pump();
+    expect(c.showEq, isFalse);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyE);
+    await tester.pump();
+    expect(c.showEq, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyG);
+    await tester.pump();
+    expect(c.showPlaylist, isFalse);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyE);
+    await tester.pump();
+    expect(c.showEq, isFalse);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyL);
+    await tester.pump();
+    expect(c.showEq, isTrue);
+    expect(c.showPlaylist, isTrue);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
   });
 
   testWidgets('Playlist filter narrows the visible tracks', (tester) async {
@@ -738,6 +990,9 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('KEYBOARD SHORTCUTS'), findsOneWidget);
+    expect(find.text('Alt+E'), findsOneWidget);
+    expect(find.text('Alt+G'), findsOneWidget);
+    expect(find.text('Alt+L'), findsOneWidget);
   });
 
   testWidgets('Playlist keyboard navigation selects and Enter plays', (
