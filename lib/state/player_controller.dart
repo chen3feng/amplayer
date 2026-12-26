@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 
+import 'package:audio_decoder/audio_decoder.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_soloud/flutter_soloud.dart';
+import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/track.dart';
@@ -172,6 +175,8 @@ class PlayerController extends ChangeNotifier {
 
   /// Serializes voice teardown so a new track waits for the previous stop.
   Future<void> _stopChain = Future<void>.value();
+  /// Cancels an in-flight platform decode when the track is superseded.
+  AudioCancelToken? _decodeCancel;
   Timer? _posTimer;
   StreamSubscription<StreamSoundEvent>? _soundSub;
   AudioData? _audioData;
@@ -260,6 +265,13 @@ class PlayerController extends ChangeNotifier {
   void _bind() {
     _audioBound = true;
     unawaited(_ensureEngine());
+    // Fill in durations for entries imported before the stream probe could
+    // read them (or while the file was unavailable).
+    final missing = [
+      for (final t in playlist)
+        if (!t.isAsset && t.duration == null) t,
+    ];
+    if (missing.isNotEmpty) unawaited(_probeMetadata(missing));
   }
 
   Future<bool> _ensureEngine() {
@@ -372,10 +384,56 @@ class PlayerController extends ChangeNotifier {
     return run;
   }
 
+  /// Extensions SoLoud decodes natively (MP3, WAV, OGG Vorbis/Opus, FLAC).
+  static const Set<String> _soloudExtensions = {
+    'mp3',
+    'wav',
+    'wave',
+    'ogg',
+    'oga',
+    'opus',
+    'flac',
+  };
+
+  /// Whether a track must be decoded through the platform codec first.
+  ///
+  /// SoLoud has no AAC/ALAC decoder, so M4A and other containers it does not
+  /// understand are converted to WAV before playback.
+  static bool needsPlatformDecode(String path) {
+    final ext = p.extension(path).toLowerCase().replaceFirst('.', '');
+    return ext.isNotEmpty && !_soloudExtensions.contains(ext);
+  }
+
+  /// Loads a file for SoLoud, converting formats it cannot decode itself
+  /// (M4A/AAC/ALAC, WMA, AIFF, ...) to WAV with the platform decoder.
+  Future<AudioSource> _loadFileSource(Track track) async {
+    final ext = p.extension(track.path).toLowerCase().replaceFirst('.', '');
+    if (!needsPlatformDecode(track.path)) {
+      return _soloud.loadFile(track.path);
+    }
+    final token = AudioCancelToken();
+    _decodeCancel = token;
+    try {
+      final bytes = await File(track.path).readAsBytes();
+      final wav = await AudioDecoder.convertToBytes(
+        bytes,
+        formatHint: ext,
+        format: AudioFormat.wav,
+        options: const WavOptions(bitDepth: 16),
+        cancelToken: token,
+      );
+      return await _soloud.loadMem(track.path, wav);
+    } finally {
+      if (identical(_decodeCancel, token)) _decodeCancel = null;
+    }
+  }
+
   Future<void> _doStopVoice() async {
     _stopPosTimer();
     _soundSub?.cancel();
     _soundSub = null;
+    _decodeCancel?.cancel();
+    _decodeCancel = null;
     final h = _handle;
     _handle = null;
     final s = _source;
@@ -490,7 +548,7 @@ class PlayerController extends ChangeNotifier {
       if (_disposed || token != _playToken) return;
       final source = track.isAsset
           ? await _soloud.loadAsset(track.path)
-          : await _soloud.loadFile(track.path);
+          : await _loadFileSource(track);
       if (_disposed || token != _playToken) {
         try {
           await _soloud.disposeSource(source);

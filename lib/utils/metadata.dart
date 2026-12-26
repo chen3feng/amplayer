@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:math' show min;
 import 'dart:typed_data';
 
 import 'package:audio_metadata_reader/audio_metadata_reader.dart';
@@ -63,6 +64,24 @@ TrackMetadata? _probeSync(String path) {
     channels = _probeChannels(file);
   } catch (_) {
     // Ignore.
+  }
+
+  // audio_metadata_reader only reports an MP3 duration when a TLEN/APE tag
+  // carries one, and misses plain CBR/VBR files that have an ID3v2 tag.
+  // Probe the MPEG frames directly so every track shows its length before it
+  // is played.
+  if (path.toLowerCase().endsWith('.mp3')) {
+    try {
+      final mp3 = _probeMp3(file);
+      if (mp3 != null) {
+        duration = mp3.duration;
+        bitrate = mp3.bitrate;
+        sampleRate = mp3.sampleRate;
+        channels ??= mp3.channels;
+      }
+    } catch (_) {
+      // Ignore malformed streams.
+    }
   }
 
   final meta = TrackMetadata(
@@ -421,4 +440,266 @@ int? _probeChannels(File file) {
       raf?.closeSync();
     } catch (_) {}
   }
+}
+
+// ---------------------------------------------------------------------------
+// MP3 frame probe (duration / bitrate / sample rate / channels)
+// ---------------------------------------------------------------------------
+
+class _Mp3Info {
+  const _Mp3Info({
+    required this.duration,
+    required this.bitrate,
+    required this.sampleRate,
+    required this.channels,
+  });
+
+  final Duration duration;
+  final int bitrate; // kbps
+  final int sampleRate;
+  final int channels;
+}
+
+class _Mp3Header {
+  const _Mp3Header({
+    required this.version,
+    required this.layer,
+    required this.bitrate,
+    required this.sampleRate,
+    required this.channels,
+    required this.frameLength,
+    required this.samplesPerFrame,
+  });
+
+  final int version; // 1 = MPEG-1, 2 = MPEG-2, 25 = MPEG-2.5
+  final int layer; // 1, 2 or 3
+  final int bitrate; // bits per second
+  final int sampleRate;
+  final int channels;
+  final int frameLength; // bytes
+  final int samplesPerFrame;
+
+  int get sideInfoSize {
+    if (layer != 3) return 0;
+    if (version == 1) return channels == 1 ? 17 : 32;
+    return channels == 1 ? 9 : 17;
+  }
+}
+
+const List<int> _mp3BitratesV1L1 = [
+  0, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448, 0,
+];
+const List<int> _mp3BitratesV1L2 = [
+  0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384, 0,
+];
+const List<int> _mp3BitratesV1L3 = [
+  0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0,
+];
+const List<int> _mp3BitratesV2L1 = [
+  0, 32, 48, 56, 64, 80, 96, 112, 128, 144, 160, 176, 192, 224, 256, 0,
+];
+const List<int> _mp3BitratesV2L23 = [
+  0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0,
+];
+const List<int> _mp3SampleRatesV1 = [44100, 48000, 32000];
+
+_Mp3Header? _parseMp3Header(Uint8List b, int o) {
+  if (o < 0 || o + 4 > b.length) return null;
+  final w = (b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3];
+  // 11-bit frame sync.
+  if ((w & 0xFFE00000) != 0xFFE00000) return null;
+  final verBits = (w >> 19) & 3;
+  final layerBits = (w >> 17) & 3;
+  final brIdx = (w >> 12) & 0xF;
+  final srIdx = (w >> 10) & 3;
+  final padding = (w >> 9) & 1;
+  final mode = (w >> 6) & 3;
+  if (verBits == 1 ||
+      layerBits == 0 ||
+      brIdx == 0 ||
+      brIdx == 15 ||
+      srIdx == 3) {
+    return null;
+  }
+  final version = verBits == 3 ? 1 : (verBits == 2 ? 2 : 25);
+  final layer = 4 - layerBits;
+
+  final int kbps;
+  if (version == 1) {
+    kbps = (layer == 1
+            ? _mp3BitratesV1L1
+            : layer == 2
+            ? _mp3BitratesV1L2
+            : _mp3BitratesV1L3)[brIdx];
+  } else {
+    kbps = (layer == 1 ? _mp3BitratesV2L1 : _mp3BitratesV2L23)[brIdx];
+  }
+  if (kbps <= 0) return null;
+  final bitrate = kbps * 1000;
+
+  var sampleRate = _mp3SampleRatesV1[srIdx];
+  if (version == 2) {
+    sampleRate ~/= 2;
+  } else if (version == 25) {
+    sampleRate ~/= 4;
+  }
+
+  final int frameLength;
+  if (layer == 1) {
+    frameLength = ((12 * bitrate ~/ sampleRate) + padding) * 4;
+  } else if (layer == 2) {
+    frameLength = 144 * bitrate ~/ sampleRate + padding;
+  } else {
+    frameLength =
+        (version == 1 ? 144 : 72) * bitrate ~/ sampleRate + padding;
+  }
+  if (frameLength < 24) return null;
+
+  final int samplesPerFrame;
+  if (layer == 1) {
+    samplesPerFrame = 384;
+  } else if (layer == 2) {
+    samplesPerFrame = 1152;
+  } else {
+    samplesPerFrame = version == 1 ? 1152 : 576;
+  }
+
+  return _Mp3Header(
+    version: version,
+    layer: layer,
+    bitrate: bitrate,
+    sampleRate: sampleRate,
+    channels: mode == 3 ? 1 : 2,
+    frameLength: frameLength,
+    samplesPerFrame: samplesPerFrame,
+  );
+}
+
+bool _mp3Compatible(_Mp3Header a, _Mp3Header b) =>
+    a.version == b.version && a.layer == b.layer && a.sampleRate == b.sampleRate;
+
+/// Finds the next plausible MPEG frame at or after [from].
+int? _findMp3Frame(
+  Uint8List data,
+  int from,
+  int end, {
+  _Mp3Header? like,
+  int maxScan = 1 << 20,
+}) {
+  final limit = min(end, from + maxScan);
+  for (var i = from; i + 4 <= limit; i++) {
+    final h = _parseMp3Header(data, i);
+    if (h == null) continue;
+    if (like != null && !_mp3Compatible(h, like)) continue;
+    final next = i + h.frameLength;
+    if (next + 4 <= end) {
+      final h2 = _parseMp3Header(data, next);
+      if (h2 == null || !_mp3Compatible(h, h2)) continue;
+    } else if (next > end + 2) {
+      // Truncated frame that cannot be the last one.
+      continue;
+    }
+    return i;
+  }
+  return null;
+}
+
+_Mp3Info? _probeMp3(File file) {
+  final data = file.readAsBytesSync();
+  if (data.length < 4) return null;
+
+  var start = 0;
+  if (data.length >= 10 &&
+      data[0] == 0x49 &&
+      data[1] == 0x44 &&
+      data[2] == 0x33) {
+    final size = ((data[6] & 0x7F) << 21) |
+        ((data[7] & 0x7F) << 14) |
+        ((data[8] & 0x7F) << 7) |
+        (data[9] & 0x7F);
+    start = 10 + size + (((data[5] & 0x10) != 0) ? 10 : 0);
+  }
+  if (start >= data.length - 4) return null;
+
+  var end = data.length;
+  // A trailing ID3v1 tag is not audio.
+  if (end >= 128 &&
+      data[end - 128] == 0x54 &&
+      data[end - 127] == 0x41 &&
+      data[end - 126] == 0x47) {
+    end -= 128;
+  }
+
+  final first = _findMp3Frame(data, start, end);
+  if (first == null) return null;
+  final firstHeader = _parseMp3Header(data, first)!;
+
+  // Xing / Info header in the first frame gives exact frame count (VBR).
+  if (firstHeader.layer == 3) {
+    final xing = first + 4 + firstHeader.sideInfoSize;
+    if (xing + 12 <= end) {
+      final tag = _ascii(data, xing, 4);
+      if (tag == 'Xing' || tag == 'Info') {
+        final flags = _u32be(data, xing + 4);
+        var off = xing + 8;
+        int? frames;
+        int? bytes;
+        if ((flags & 0x1) != 0 && off + 4 <= end) {
+          frames = _u32be(data, off);
+          off += 4;
+        }
+        if ((flags & 0x2) != 0 && off + 4 <= end) {
+          bytes = _u32be(data, off);
+        }
+        if (frames != null && frames > 0) {
+          final secs = frames * firstHeader.samplesPerFrame /
+              firstHeader.sampleRate;
+          if (secs > 0) {
+            final kbps = (bytes != null && bytes > 0)
+                ? (bytes * 8 / secs / 1000).round()
+                : firstHeader.bitrate ~/ 1000;
+            return _Mp3Info(
+              duration: Duration(milliseconds: (secs * 1000).round()),
+              bitrate: kbps,
+              sampleRate: firstHeader.sampleRate,
+              channels: firstHeader.channels,
+            );
+          }
+        }
+      }
+    }
+  }
+
+  // No frame count available: walk every frame.
+  var pos = first;
+  var totalSamples = 0;
+  var totalBytes = 0;
+  while (pos + 4 <= end) {
+    var h = _parseMp3Header(data, pos);
+    if (h == null || !_mp3Compatible(h, firstHeader)) {
+      final next = _findMp3Frame(
+        data,
+        pos + 1,
+        end,
+        like: firstHeader,
+        maxScan: 8192,
+      );
+      if (next == null) break;
+      pos = next;
+      h = _parseMp3Header(data, pos);
+      if (h == null) break;
+    }
+    totalSamples += h.samplesPerFrame;
+    totalBytes += h.frameLength;
+    pos += h.frameLength;
+  }
+  if (totalSamples <= 0) return null;
+  final secs = totalSamples / firstHeader.sampleRate;
+  final kbps = secs > 0 ? (totalBytes * 8 / secs / 1000).round() : 0;
+  return _Mp3Info(
+    duration: Duration(milliseconds: (secs * 1000).round()),
+    bitrate: kbps > 0 ? kbps : firstHeader.bitrate ~/ 1000,
+    sampleRate: firstHeader.sampleRate,
+    channels: firstHeader.channels,
+  );
 }

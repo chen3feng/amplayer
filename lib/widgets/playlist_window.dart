@@ -212,15 +212,18 @@ class _PlaylistWindowState extends State<PlaylistWindow> {
           behavior: HitTestBehavior.translucent,
           onPointerDown: (_) => _listFocus.requestFocus(),
           child: Container(
-            foregroundDecoration: _listFocused
-                ? BoxDecoration(
-                    borderRadius: BorderRadius.circular(Skin.insetRadius),
-                    border: Border.all(
-                      color: Skin.blueHi.withValues(alpha: 0.75),
-                      width: 1,
-                    ),
-                  )
-                : null,
+            // Always keep a foreground decoration so toggling the focus ring
+            // does not change the widget tree shape: that would rebuild the
+            // list from scratch and reset its scroll offset to the top.
+            foregroundDecoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(Skin.insetRadius),
+              border: Border.all(
+                color: _listFocused
+                    ? Skin.blueHi.withValues(alpha: 0.75)
+                    : Colors.transparent,
+                width: 1,
+              ),
+            ),
             decoration: insetDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
