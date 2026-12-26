@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../skin.dart';
 import '../state/player_controller.dart';
 import '../utils/format.dart';
+import '../utils/replaygain.dart';
 import 'actions.dart';
 import 'digital_display.dart';
 import 'skin_icons.dart';
@@ -149,6 +150,22 @@ class MainWindow extends StatelessWidget {
     ),
     skinMenuItem('stop_fade', 'Stop with fadeout'),
     const PopupMenuDivider(height: 8),
+    skinMenuItem(
+      'rg_off',
+      'ReplayGain: Off',
+      checked: c.replayGainMode == ReplayGainMode.off,
+    ),
+    skinMenuItem(
+      'rg_track',
+      'ReplayGain: Track',
+      checked: c.replayGainMode == ReplayGainMode.track,
+    ),
+    skinMenuItem(
+      'rg_album',
+      'ReplayGain: Album',
+      checked: c.replayGainMode == ReplayGainMode.album,
+    ),
+    const PopupMenuDivider(height: 8),
     skinMenuItem('jump_time', 'Jump to time...'),
     const PopupMenuDivider(height: 8),
     skinMenuItem(
@@ -232,6 +249,15 @@ class MainWindow extends StatelessWidget {
         break;
       case 'stop_fade':
         await c.stopWithFade();
+        break;
+      case 'rg_off':
+        c.setReplayGainMode(ReplayGainMode.off);
+        break;
+      case 'rg_track':
+        c.setReplayGainMode(ReplayGainMode.track);
+        break;
+      case 'rg_album':
+        c.setReplayGainMode(ReplayGainMode.album);
         break;
       case 'jump_time':
         await showJumpToTimeDialog(context, c);
