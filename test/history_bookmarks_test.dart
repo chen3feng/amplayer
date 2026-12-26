@@ -412,6 +412,12 @@ void main() {
       tester,
     ) async {
       final c = await _testController();
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+      tester.view.physicalSize = const Size(1200, 1000);
+      tester.view.devicePixelRatio = 1.0;
       await c.playIndex(0);
       c.toggleCurrentTrackBookmark();
       await tester.pumpWidget(

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../skin.dart';
 import '../state/player_controller.dart';
+import 'actions.dart';
 import 'skin_icons.dart';
 import 'skin_widgets.dart';
 
@@ -29,18 +30,15 @@ class EqualizerWindow extends StatelessWidget {
         ),
       ],
       trailing: [
-        skinMenu(
+        _presetMenu(
+          context,
+          c,
           tooltip: 'Presets (current: ${c.eqPresetName})',
           child: SkinButton(
             width: 26,
             height: 26,
             child: const SkinIcon(SkinIconType.maximize, size: 14),
           ),
-          itemBuilder: (context) => [
-            for (final p in kEqPresets)
-              skinMenuItem(p.name, p.name, checked: p.name == c.eqPresetName),
-          ],
-          onSelected: c.applyPreset,
         ),
         const SizedBox(width: 2),
         titleButton(
@@ -86,22 +84,15 @@ class EqualizerWindow extends StatelessWidget {
                     ),
                   ),
                   const Spacer(),
-                  skinMenu(
+                  _presetMenu(
+                    context,
+                    c,
                     tooltip: 'Presets (current: ${c.eqPresetName})',
                     child: SkinButton(
                       width: 92,
                       height: 28,
                       child: Text('PRESETS', style: SkinText.button(14)),
                     ),
-                    itemBuilder: (context) => [
-                      for (final p in kEqPresets)
-                        skinMenuItem(
-                          p.name,
-                          p.name,
-                          checked: p.name == c.eqPresetName,
-                        ),
-                    ],
-                    onSelected: c.applyPreset,
                   ),
                 ],
               ),
@@ -126,6 +117,66 @@ class EqualizerWindow extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _presetMenu(
+    BuildContext context,
+    PlayerController c, {
+    required String tooltip,
+    required Widget child,
+  }) {
+    return skinMenu(
+      tooltip: tooltip,
+      child: child,
+      itemBuilder: (context) => [
+        for (final p in kEqPresets)
+          skinMenuItem(
+            'preset:${p.name}',
+            p.name,
+            checked: p.name == c.eqPresetName,
+          ),
+        if (c.userPresets.isNotEmpty) ...[
+          const PopupMenuDivider(height: 8),
+          for (final p in c.userPresets)
+            skinMenuItem(
+              'user:${p.name}',
+              p.name,
+              checked: p.name == c.eqPresetName,
+            ),
+        ],
+        const PopupMenuDivider(height: 8),
+        skinMenuItem('save_preset', 'Save preset...'),
+        skinMenuItem('import_eqf', 'Import .eqf...'),
+        skinMenuItem('export_eqf', 'Export .eqf...'),
+        skinMenuItem(
+          'delete_preset',
+          'Delete preset...',
+          enabled: c.userPresets.isNotEmpty,
+        ),
+      ],
+      onSelected: (value) async {
+        if (value.startsWith('preset:')) {
+          c.applyPreset(value.substring('preset:'.length));
+        } else if (value.startsWith('user:')) {
+          c.applyUserPreset(value.substring('user:'.length));
+        } else {
+          switch (value) {
+            case 'save_preset':
+              await showSaveEqPresetDialog(context, c);
+              break;
+            case 'import_eqf':
+              await importEqfFile(context, c);
+              break;
+            case 'export_eqf':
+              await exportEqfFile(c);
+              break;
+            case 'delete_preset':
+              await showDeleteEqPresetDialog(context, c);
+              break;
+          }
+        }
+      },
     );
   }
 

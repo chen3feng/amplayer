@@ -5,6 +5,8 @@
 list(APPEND FLUTTER_PLUGIN_LIST
   audio_decoder
   audio_service_win
+  screen_retriever_windows
+  window_manager
 )
 
 list(APPEND FLUTTER_FFI_PLUGIN_LIST
