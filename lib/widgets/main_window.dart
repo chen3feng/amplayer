@@ -9,6 +9,7 @@ import '../utils/replaygain.dart';
 import 'actions.dart';
 import 'digital_display.dart';
 import 'marquee_text.dart';
+import 'output_device_dialog.dart';
 import 'skin_icons.dart';
 import 'skin_widgets.dart';
 import 'visualizer.dart';
@@ -143,6 +144,7 @@ class MainWindow extends StatelessWidget {
     const PopupMenuDivider(height: 8),
     skinMenuItem('eq', 'Equalizer', checked: c.showEq),
     skinMenuItem('pl', 'Playlist Editor', checked: c.showPlaylist),
+    skinMenuItem('output_device', 'Output Device...'),
     skinMenuItem('mute', c.muted ? 'Unmute' : 'Mute', checked: c.muted),
     skinMenuItem('time_remaining', 'Time remaining', checked: c.timeRemaining),
     skinMenuItem(
@@ -151,10 +153,11 @@ class MainWindow extends StatelessWidget {
       checked: c.stopAfterCurrent,
     ),
     skinMenuItem('stop_fade', 'Stop with fadeout'),
+    skinMenuItem('gapless', 'Gapless playback', checked: c.gapless),
+    skinMenuItem('crossfade', 'Crossfade', checked: c.crossfade),
     skinMenuItem(
-      'gapless',
-      'Gapless playback',
-      checked: c.gapless,
+      'crossfade_duration',
+      'Crossfade duration: ${c.crossfadeSeconds}s',
     ),
     const PopupMenuDivider(height: 8),
     skinMenuItem(
@@ -272,6 +275,9 @@ class MainWindow extends StatelessWidget {
       case 'pl':
         c.togglePlaylistWindow();
         break;
+      case 'output_device':
+        await showOutputDeviceDialog(context, c);
+        break;
       case 'mute':
         c.toggleMute();
         break;
@@ -286,6 +292,12 @@ class MainWindow extends StatelessWidget {
         break;
       case 'gapless':
         c.toggleGapless();
+        break;
+      case 'crossfade':
+        c.toggleCrossfade();
+        break;
+      case 'crossfade_duration':
+        await _showCrossfadeDurationDialog(context);
         break;
       case 'rg_off':
         c.setReplayGainMode(ReplayGainMode.off);
@@ -333,6 +345,59 @@ class MainWindow extends StatelessWidget {
         exitApp();
         break;
     }
+  }
+
+  /// Lets the user pick the crossfade length from the main menu.
+  Future<void> _showCrossfadeDurationDialog(BuildContext context) async {
+    final picked = await showDialog<int>(
+      context: context,
+      barrierColor: const Color(0xAA000000),
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.all(20),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 320),
+          child: WinampWindow(
+            title: 'CROSSFADE DURATION',
+            showGrip: true,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(10, 10, 10, 14),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final s in const [2, 3, 4, 5])
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: SkinButton(
+                        height: 34,
+                        active: c.crossfadeSeconds == s,
+                        onTap: () => Navigator.of(ctx).pop(s),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            GreenLed(on: c.crossfadeSeconds == s, size: 9),
+                            const SizedBox(width: 6),
+                            Text(
+                              'Crossfade duration: ${s}s',
+                              style: SkinText.button(14),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  SkinButton(
+                    height: 30,
+                    onTap: () => Navigator.of(ctx).pop(),
+                    child: Text('Cancel', style: SkinText.button(13)),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    if (picked != null) c.setCrossfadeSeconds(picked);
   }
 
   /// Opens the main menu at [globalPosition] (right-click anywhere in the
@@ -653,7 +718,9 @@ class _ControlsRow extends StatelessWidget {
             SkinIconType.crossfade,
             c.crossfade,
             c.toggleCrossfade,
-            'Crossfade',
+            c.crossfade
+                ? 'Crossfade: on (${c.crossfadeSeconds}s)'
+                : 'Crossfade: off (${c.crossfadeSeconds}s)',
           ),
           const SizedBox(width: 4),
           _smallToggle(

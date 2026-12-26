@@ -60,6 +60,61 @@ class _PlayerHomeState extends State<PlayerHome> {
   bool? _fittedShowEq;
   bool? _fittedShowPlaylist;
   Size? _fittedContentSize;
+  String? _lastOutputNotice;
+
+  @override
+  void initState() {
+    super.initState();
+    _lastOutputNotice = widget.controller.outputDevices.notice;
+    widget.controller.addListener(_onControllerChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant PlayerHome oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_onControllerChanged);
+      _lastOutputNotice = widget.controller.outputDevices.notice;
+      widget.controller.addListener(_onControllerChanged);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_onControllerChanged);
+    super.dispose();
+  }
+
+  /// Surfaces output-device fallback/failure states (e.g. the selected device
+  /// was unplugged) without blocking playback.
+  void _onControllerChanged() {
+    final notice = widget.controller.outputDevices.notice;
+    if (notice == _lastOutputNotice) return;
+    _lastOutputNotice = notice;
+    if (notice == null || !mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      if (messenger == null) return;
+      messenger.hideCurrentSnackBar();
+      messenger.showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: Skin.menuBg,
+          duration: const Duration(seconds: 3),
+          content: Text(
+            notice,
+            style: TextStyle(
+              fontFamily: 'BarlowSemiCondensed',
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: Skin.textLight,
+            ),
+          ),
+        ),
+      );
+    });
+  }
 
   void _fitDesktopWindow(PlayerController c, Size contentSize) {
     final fitter = widget.windowFitter;
