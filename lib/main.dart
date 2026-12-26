@@ -9,6 +9,7 @@ import 'package:window_manager/window_manager.dart';
 import 'app.dart';
 import 'services/background_audio.dart';
 import 'services/desktop_shell.dart';
+import 'services/media_keys.dart';
 import 'services/window_effects.dart';
 import 'services/window_fit.dart';
 import 'services/window_title.dart';
@@ -91,6 +92,9 @@ Future<void> main() async {
       : DesktopWindowEffects(setAlwaysOnTop: windowManager.setAlwaysOnTop);
   if (!kIsWeb && (Platform.isAndroid || Platform.isWindows)) {
     await initBackgroundAudio(controller);
+  } else {
+    // macOS Control Center / media keys and Linux MPRIS.
+    await initMediaKeys(controller);
   }
   DesktopShell? desktopShell;
   if (supportsDesktopShell) {
