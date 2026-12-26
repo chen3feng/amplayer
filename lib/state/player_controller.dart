@@ -5,11 +5,14 @@ import 'dart:math';
 
 import 'package:audio_decoder/audio_decoder.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart'
+    show WidgetsBinding, WidgetsBindingObserver, AppLifecycleState;
 import 'package:flutter_soloud/flutter_soloud.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/track.dart';
+import '../services/output_devices.dart';
 import '../skin.dart';
 import '../utils/eqf.dart';
 import '../utils/format.dart';
@@ -148,15 +151,33 @@ const List<EqPreset> kEqPresets = [
 /// Audio is rendered by [SoLoud]: the equalizer is a real 10-band parametric
 /// filter on the global chain and the spectrum visualizer consumes real FFT
 /// data from the mixer output.
-class PlayerController extends ChangeNotifier {
+class PlayerController extends ChangeNotifier with WidgetsBindingObserver {
   /// [bindAudio] is false only in widget tests / previews where the native
-  /// audio plugin is unavailable.
-  PlayerController(this._prefs, {bool bindAudio = true}) {
+  /// audio plugin is unavailable. [outputDeviceBackend] can be injected in
+  /// tests to simulate playback devices without a real audio engine.
+  PlayerController(
+    this._prefs, {
+    bool bindAudio = true,
+    OutputDeviceBackend? outputDeviceBackend,
+  }) {
+    outputDevices = OutputDeviceManager(
+      _prefs,
+      outputDeviceBackend ??
+          (bindAudio
+              ? const SoLoudOutputDeviceBackend()
+              : const NoopOutputDeviceBackend()),
+    )..addListener(_onOutputDevicesChanged);
     _load();
     if (bindAudio) _bind();
   }
 
   final SharedPreferences _prefs;
+
+  /// Output-device selection, persistence and hot-switch fallback.
+  late final OutputDeviceManager outputDevices;
+
+  bool _observingLifecycle = false;
+  bool _appResumed = true;
 
   /// Active colour scheme; persisted across launches.
   AppTheme theme = AppTheme.original;
@@ -402,6 +423,10 @@ class PlayerController extends ChangeNotifier {
 
   void _bind() {
     _audioBound = true;
+    if (!_observingLifecycle) {
+      WidgetsBinding.instance.addObserver(this);
+      _observingLifecycle = true;
+    }
     unawaited(_ensureEngine());
     // Fill in durations for entries imported before the stream probe could
     // read them (or while the file was unavailable).
@@ -420,10 +445,16 @@ class PlayerController extends ChangeNotifier {
   Future<bool> _doInit() async {
     try {
       if (!_soloud.isInitialized) {
-        // A 1024-sample buffer gives the FFT visualizer finer time resolution.
-        await _soloud.init(bufferSize: 1024);
+        // The backend initializes with a 1024-sample buffer for the FFT
+        // visualizer and applies the persisted output-device preference.
+        await outputDevices.initializeEngine();
+      } else {
+        outputDevices.refreshDevices();
       }
       _engineReady = true;
+      outputDevices.startMonitoring(
+        isActive: () => !_disposed && (playing || _appResumed),
+      );
       _applyVolume();
       _applyEq();
       _initVisualization();
@@ -2567,9 +2598,32 @@ class PlayerController extends ChangeNotifier {
     lastError = null;
   }
 
+  void _onOutputDevicesChanged() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _appResumed = state == AppLifecycleState.resumed;
+    if (_appResumed && _engineReady) outputDevices.reconcile();
+  }
+
+  /// Re-reads available output devices and reconciles the current choice.
+  void refreshOutputDevices() => outputDevices.refreshDevices();
+
+  /// Selects [device] (null = system default). Returns true on success.
+  bool selectOutputDevice(OutputDeviceInfo? device) =>
+      outputDevices.selectDevice(device);
+
   @override
   void dispose() {
     _disposed = true;
+    if (_observingLifecycle) {
+      WidgetsBinding.instance.removeObserver(this);
+      _observingLifecycle = false;
+    }
+    outputDevices.removeListener(_onOutputDevicesChanged);
+    outputDevices.dispose();
     _playToken++;
     _cancelPendingNext();
     _fadeTimer?.cancel();
