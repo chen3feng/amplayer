@@ -23,15 +23,71 @@ const double kMinWindowWidth = 320.0;
 /// Sentinel for "no upper bound" passed to window size setters.
 const double kUnboundedWindowSize = 100000.0;
 
+/// Height of any panel collapsed to its title bar (4 px frame + 32 px bar).
+const double kPanelWindowshadeHeight = 40.0;
+
+/// Manual zoom range: 1x–3x in half steps.
+const double kZoomMin = 1.0;
+const double kZoomMax = 3.0;
+const double kZoomStep = 0.5;
+
+/// Content width of the desktop stage at 1x zoom (the compact default window).
+const double kZoomBaseWidth = 440.0;
+
+/// Snaps [zoom] to the nearest half step and clamps it to 1x–3x.
+double normalizeZoom(double zoom) {
+  if (!zoom.isFinite) return kZoomMin;
+  final stepped = (zoom / kZoomStep).round() * kZoomStep;
+  return stepped.clamp(kZoomMin, kZoomMax).toDouble();
+}
+
+/// Content width of the desktop window at [zoom].
+double zoomedContentWidth(double zoom) => kZoomBaseWidth * normalizeZoom(zoom);
+
+/// Height of the main panel, optionally collapsed to its title bar.
+double mainPanelHeight({required bool shaded}) =>
+    shaded ? kPanelWindowshadeHeight : kMainPanelHeight;
+
+/// Height of the equalizer panel, optionally collapsed to its title bar.
+double equalizerPanelHeight({required bool shaded}) =>
+    shaded ? kPanelWindowshadeHeight : kEqualizerPanelHeight;
+
+/// Height of the playlist panel, optionally collapsed to its title bar.
+double playlistPanelHeight({required bool shaded}) =>
+    shaded ? kPanelWindowshadeHeight : kPlaylistPanelHeight;
+
+/// Whether the playlist is visible and free to absorb extra window height.
+bool hasFlexiblePlaylist({
+  required bool showPlaylist,
+  required bool shadePlaylist,
+}) {
+  return showPlaylist && !shadePlaylist;
+}
+
 /// Natural height of the panels above the playlist (main + optional EQ).
-double fixedStageHeight({required bool showEq}) {
-  return kMainPanelHeight + (showEq ? kEqualizerPanelHeight : 0);
+double fixedStageHeight({
+  required bool showEq,
+  bool shadeMain = false,
+  bool shadeEq = false,
+}) {
+  return mainPanelHeight(shaded: shadeMain) +
+      (showEq ? equalizerPanelHeight(shaded: shadeEq) : 0);
 }
 
 /// Natural height of the visible panel stack.
-double naturalStageHeight({required bool showEq, required bool showPlaylist}) {
-  return fixedStageHeight(showEq: showEq) +
-      (showPlaylist ? kPlaylistPanelHeight : 0);
+double naturalStageHeight({
+  required bool showEq,
+  required bool showPlaylist,
+  bool shadeMain = false,
+  bool shadeEq = false,
+  bool shadePlaylist = false,
+}) {
+  return fixedStageHeight(
+        showEq: showEq,
+        shadeMain: shadeMain,
+        shadeEq: shadeEq,
+      ) +
+      (showPlaylist ? playlistPanelHeight(shaded: shadePlaylist) : 0);
 }
 
 typedef WindowBoundsReader = Future<Rect> Function();
@@ -70,15 +126,32 @@ DesktopWindowLimits computeWindowLimits({
   required Size contentSize,
   required bool showEq,
   required bool showPlaylist,
+  bool shadeMain = false,
+  bool shadeEq = false,
+  bool shadePlaylist = false,
 }) {
-  final fixed = fixedStageHeight(showEq: showEq);
-  if (!showPlaylist) {
+  final fixed = fixedStageHeight(
+    showEq: showEq,
+    shadeMain: shadeMain,
+    shadeEq: shadeEq,
+  );
+  if (!hasFlexiblePlaylist(
+    showPlaylist: showPlaylist,
+    shadePlaylist: shadePlaylist,
+  )) {
+    final natural = naturalStageHeight(
+      showEq: showEq,
+      showPlaylist: showPlaylist,
+      shadeMain: shadeMain,
+      shadeEq: shadeEq,
+      shadePlaylist: shadePlaylist,
+    );
     return DesktopWindowLimits(
       minWidth: kMinWindowWidth,
-      minHeight: fixed * kMinWindowWidth / kStageWidth,
+      minHeight: natural * kMinWindowWidth / kStageWidth,
       maxWidth: kUnboundedWindowSize,
       maxHeight: kUnboundedWindowSize,
-      aspectRatio: kStageWidth / fixed,
+      aspectRatio: kStageWidth / natural,
     );
   }
   final minStack = fixed + kPlaylistMinHeight;
@@ -103,19 +176,29 @@ class _FitRequest {
     required this.stageWidth,
     required this.showEq,
     required this.showPlaylist,
+    required this.zoom,
+    required this.shadeMain,
+    required this.shadeEq,
+    required this.shadePlaylist,
   });
 
   final Size contentSize;
   final double stageWidth;
   final bool showEq;
   final bool showPlaylist;
+  final double zoom;
+  final bool shadeMain;
+  final bool shadeEq;
+  final bool shadePlaylist;
 }
 
 /// Keeps the desktop window fitted to the visible panel stack.
 ///
-/// Without a playlist the content aspect ratio is locked. With a playlist
-/// the height is free so dragging the bottom edge only resizes the playlist,
-/// while size limits stop horizontal resizing before black bars can appear.
+/// Without a flexible playlist the content aspect ratio is locked. With a
+/// playlist the height is free so dragging the bottom edge only resizes the
+/// playlist, while size limits stop horizontal resizing before black bars can
+/// appear. Manual zoom scales the fitted window, and windowshade collapses
+/// panels to their title bars while preserving the expanded playlist height.
 class DesktopWindowFitter {
   DesktopWindowFitter({
     required this.readBounds,
@@ -140,10 +223,18 @@ class DesktopWindowFitter {
   bool _busy = false;
   bool? _lastShowEq;
   bool? _lastShowPlaylist;
+  bool? _lastShadeMain;
+  bool? _lastShadeEq;
+  bool? _lastShadePlaylist;
+  double? _lastZoom;
   double _lastAspectRatio = 0;
   Size? _lastMinFrameSize;
   Size? _lastMaxFrameSize;
   Size? _lastContentSize;
+
+  /// Design height of the playlist panel before the current layout change.
+  /// Kept across windowshade toggles so unshading restores the expanded size.
+  double? _playlistDesignHeight;
 
   /// Fits the window to the current panel state and content size.
   ///
@@ -154,6 +245,10 @@ class DesktopWindowFitter {
     required double stageWidth,
     required bool showEq,
     required bool showPlaylist,
+    double zoom = 1.0,
+    bool shadeMain = false,
+    bool shadeEq = false,
+    bool shadePlaylist = false,
   }) async {
     if (contentSize.width <= 0 || contentSize.height <= 0) return;
     if (stageWidth <= 0) return;
@@ -162,6 +257,10 @@ class DesktopWindowFitter {
       stageWidth: stageWidth,
       showEq: showEq,
       showPlaylist: showPlaylist,
+      zoom: normalizeZoom(zoom),
+      shadeMain: shadeMain,
+      shadeEq: shadeEq,
+      shadePlaylist: shadePlaylist,
     );
     _lastRequest = _pending;
     if (_busy) return;
@@ -186,6 +285,10 @@ class DesktopWindowFitter {
       stageWidth: request.stageWidth,
       showEq: request.showEq,
       showPlaylist: request.showPlaylist,
+      zoom: request.zoom,
+      shadeMain: request.shadeMain,
+      shadeEq: request.shadeEq,
+      shadePlaylist: request.shadePlaylist,
     );
   }
 
@@ -197,43 +300,27 @@ class DesktopWindowFitter {
       final chromeWidth = frame.width - request.contentSize.width;
       final chromeHeight = frame.height - request.contentSize.height;
 
-      final panelChanged =
+      final layoutChanged =
           _lastShowEq != request.showEq ||
-          _lastShowPlaylist != request.showPlaylist;
-      if (panelChanged) {
-        final scale = request.contentSize.width / request.stageWidth;
-        final targetContentHeight = _targetHeightOnPanelChange(request, scale);
-        _lastShowEq = request.showEq;
-        _lastShowPlaylist = request.showPlaylist;
-
-        final targetContentSize = Size(
-          request.contentSize.width,
-          targetContentHeight,
-        );
-        _lastContentSize = targetContentSize;
-        final limits = computeWindowLimits(
-          contentSize: targetContentSize,
-          showEq: request.showEq,
-          showPlaylist: request.showPlaylist,
-        );
-        await _applyLimits(limits, chromeWidth, chromeHeight);
-        await _applyAspectRatio(limits.aspectRatio);
-        final targetFrame = Rect.fromLTWH(
-          frame.left,
-          frame.top,
-          targetContentSize.width + chromeWidth,
-          targetContentSize.height + chromeHeight,
-        );
-        if (_differs(targetFrame, frame)) await writeBounds(targetFrame);
+          _lastShowPlaylist != request.showPlaylist ||
+          _lastShadeMain != request.shadeMain ||
+          _lastShadeEq != request.shadeEq ||
+          _lastShadePlaylist != request.shadePlaylist ||
+          _lastZoom != request.zoom;
+      if (layoutChanged) {
+        await _applyLayoutChange(request, frame, chromeWidth, chromeHeight);
         return;
       }
 
-      // Same panels: user resized the window. Refresh limits and clamp only
+      // Same layout: user resized the window. Refresh limits and clamp only
       // when the new size would letterbox the stage or crush the playlist.
       final limits = computeWindowLimits(
         contentSize: request.contentSize,
         showEq: request.showEq,
         showPlaylist: request.showPlaylist,
+        shadeMain: request.shadeMain,
+        shadeEq: request.shadeEq,
+        shadePlaylist: request.shadePlaylist,
       );
       await _applyLimits(limits, chromeWidth, chromeHeight);
       await _applyAspectRatio(limits.aspectRatio);
@@ -249,7 +336,12 @@ class DesktopWindowFitter {
         final width = request.contentSize.width;
         final height = request.contentSize.height;
         final minStack =
-            fixedStageHeight(showEq: request.showEq) + kPlaylistMinHeight;
+            fixedStageHeight(
+              showEq: request.showEq,
+              shadeMain: request.shadeMain,
+              shadeEq: request.shadeEq,
+            ) +
+            kPlaylistMinHeight;
         final minHeightAtWidth = minStack * width / request.stageWidth;
         final tooShort = height < minHeightAtWidth;
         final tooWide = width > limits.maxWidth;
@@ -283,8 +375,17 @@ class DesktopWindowFitter {
             minStack * targetWidth / request.stageWidth,
           );
         }
-        _lastContentSize = Size(targetWidth, targetHeight);
+        final fixed = fixedStageHeight(
+          showEq: request.showEq,
+          shadeMain: request.shadeMain,
+          shadeEq: request.shadeEq,
+        );
+        _playlistDesignHeight = math.max(
+          targetHeight / (targetWidth / request.stageWidth) - fixed,
+          kPlaylistMinHeight,
+        );
       }
+      _lastContentSize = Size(targetWidth, targetHeight);
       final targetFrame = Rect.fromLTWH(
         frame.left,
         frame.top,
@@ -297,20 +398,90 @@ class DesktopWindowFitter {
     }
   }
 
-  double _targetHeightOnPanelChange(_FitRequest request, double scale) {
-    if (!request.showPlaylist) {
-      return fixedStageHeight(showEq: request.showEq) * scale;
-    }
-    final newFixed = fixedStageHeight(showEq: request.showEq);
-    double playlistDesignHeight;
-    if (_lastShowPlaylist == true && _lastShowEq != null) {
-      final oldFixed = fixedStageHeight(showEq: _lastShowEq!);
-      playlistDesignHeight = request.contentSize.height / scale - oldFixed;
-      playlistDesignHeight = math.max(playlistDesignHeight, kPlaylistMinHeight);
+  Future<void> _applyLayoutChange(
+    _FitRequest request,
+    Rect frame,
+    double chromeWidth,
+    double chromeHeight,
+  ) async {
+    final oldContent = _lastContentSize ?? request.contentSize;
+    final oldScale = oldContent.width / request.stageWidth;
+    final zoomChanged = _lastZoom != request.zoom;
+    final targetWidth = zoomChanged
+        ? zoomedContentWidth(request.zoom)
+        : request.contentSize.width;
+    final scale = targetWidth / request.stageWidth;
+    final flexiblePlaylist = hasFlexiblePlaylist(
+      showPlaylist: request.showPlaylist,
+      shadePlaylist: request.shadePlaylist,
+    );
+    final previousFlexible =
+        _lastShowPlaylist == true && _lastShadePlaylist == false;
+
+    double playlistDesign;
+    if (previousFlexible) {
+      final oldFixed = fixedStageHeight(
+        showEq: _lastShowEq ?? request.showEq,
+        shadeMain: _lastShadeMain ?? request.shadeMain,
+        shadeEq: _lastShadeEq ?? request.shadeEq,
+      );
+      playlistDesign = math.max(
+        oldContent.height / oldScale - oldFixed,
+        kPlaylistMinHeight,
+      );
     } else {
-      playlistDesignHeight = kPlaylistPanelHeight;
+      playlistDesign = _playlistDesignHeight ?? kPlaylistPanelHeight;
     }
-    return (newFixed + playlistDesignHeight) * scale;
+    if (flexiblePlaylist || previousFlexible) {
+      _playlistDesignHeight = playlistDesign;
+    }
+
+    double targetHeight;
+    if (flexiblePlaylist) {
+      final fixed = fixedStageHeight(
+        showEq: request.showEq,
+        shadeMain: request.shadeMain,
+        shadeEq: request.shadeEq,
+      );
+      targetHeight = (fixed + playlistDesign) * scale;
+    } else {
+      targetHeight =
+          naturalStageHeight(
+            showEq: request.showEq,
+            showPlaylist: request.showPlaylist,
+            shadeMain: request.shadeMain,
+            shadeEq: request.shadeEq,
+            shadePlaylist: request.shadePlaylist,
+          ) *
+          scale;
+    }
+
+    _lastShowEq = request.showEq;
+    _lastShowPlaylist = request.showPlaylist;
+    _lastShadeMain = request.shadeMain;
+    _lastShadeEq = request.shadeEq;
+    _lastShadePlaylist = request.shadePlaylist;
+    _lastZoom = request.zoom;
+
+    final targetContentSize = Size(targetWidth, targetHeight);
+    _lastContentSize = targetContentSize;
+    final limits = computeWindowLimits(
+      contentSize: targetContentSize,
+      showEq: request.showEq,
+      showPlaylist: request.showPlaylist,
+      shadeMain: request.shadeMain,
+      shadeEq: request.shadeEq,
+      shadePlaylist: request.shadePlaylist,
+    );
+    await _applyLimits(limits, chromeWidth, chromeHeight);
+    await _applyAspectRatio(limits.aspectRatio);
+    final targetFrame = Rect.fromLTWH(
+      frame.left,
+      frame.top,
+      targetContentSize.width + chromeWidth,
+      targetContentSize.height + chromeHeight,
+    );
+    if (_differs(targetFrame, frame)) await writeBounds(targetFrame);
   }
 
   Future<void> _applyAspectRatio(double ratio) async {

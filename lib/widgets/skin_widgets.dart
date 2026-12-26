@@ -260,6 +260,24 @@ Widget titleButton(
   );
 }
 
+/// Title-bar windowshade toggle: points down when expanded, up when shaded.
+Widget shadeButton(bool shaded, VoidCallback? onTap) {
+  return Padding(
+    padding: const EdgeInsets.only(right: 2),
+    child: SkinButton(
+      width: 26,
+      height: 26,
+      active: shaded,
+      onTap: onTap,
+      tooltip: shaded ? 'Unshade' : 'Windowshade',
+      child: RotatedBox(
+        quarterTurns: shaded ? 2 : 0,
+        child: const SkinIcon(SkinIconType.arrowDown, size: 12),
+      ),
+    ),
+  );
+}
+
 /// Outer window chrome shared by all three Winamp3 panels.
 class WinampWindow extends StatelessWidget {
   final String title;
@@ -271,6 +289,9 @@ class WinampWindow extends StatelessWidget {
   /// When true the body expands to fill the height given by the parent.
   final bool expand;
 
+  /// When true only the title bar is shown (classic windowshade mode).
+  final bool shaded;
+
   const WinampWindow({
     super.key,
     required this.title,
@@ -279,10 +300,12 @@ class WinampWindow extends StatelessWidget {
     this.trailing = const [],
     this.showGrip = false,
     this.expand = false,
+    this.shaded = false,
   });
 
   @override
   Widget build(BuildContext context) {
+    final expanded = expand && !shaded;
     return Container(
       width: 550,
       clipBehavior: Clip.antiAlias,
@@ -291,14 +314,14 @@ class WinampWindow extends StatelessWidget {
       child: Stack(
         children: [
           Column(
-            mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+            mainAxisSize: expanded ? MainAxisSize.max : MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               TitleBar(title: title, leading: leading, trailing: trailing),
-              if (expand) Expanded(child: child) else child,
+              if (!shaded) expanded ? Expanded(child: child) : child,
             ],
           ),
-          if (showGrip)
+          if (showGrip && !shaded)
             Positioned(
               right: 2,
               bottom: 2,
