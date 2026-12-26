@@ -1,10 +1,13 @@
+import 'dart:io';
+
 import 'package:path/path.dart' as p;
 
 import '../models/track.dart';
+import 'stream_url.dart';
 
 /// One entry parsed from an M3U / M3U8 / PLS playlist.
 class PlaylistEntry {
-  /// Resolved file path.
+  /// Resolved file path or HTTP(S) stream URL.
   final String path;
 
   /// Title from an M3U `#EXTINF` line or a PLS `TitleN=` key, if present.
@@ -14,6 +17,19 @@ class PlaylistEntry {
   final Duration? duration;
 
   const PlaylistEntry({required this.path, this.title, this.duration});
+
+  /// Whether this entry points at an internet radio stream.
+  bool get isStream => isStreamUrl(path);
+}
+
+/// Whether a parsed playlist entry should be kept on import: HTTP(S) stream
+/// URLs are always kept, local files only when they exist.
+bool isPlaylistEntryAvailable(
+  PlaylistEntry entry, {
+  bool Function(String path)? fileExists,
+}) {
+  if (entry.isStream) return true;
+  return (fileExists ?? (path) => File(path).existsSync())(entry.path);
 }
 
 /// Parses an M3U / M3U8 / PLS playlist and returns resolved file paths.
@@ -131,10 +147,12 @@ List<PlaylistEntry> _parsePls(String content, String? baseDir) {
   return out;
 }
 
-/// Resolves a single playlist entry (absolute path, relative path or file URI).
+/// Resolves a single playlist entry (absolute path, relative path, file URI or
+/// HTTP(S) stream URL).
 String resolvePlaylistEntry(String entry, String? baseDir) {
   var s = entry.trim();
   if (s.isEmpty) return '';
+  if (isStreamUrl(s)) return s;
   if (s.toLowerCase().startsWith('file://')) {
     try {
       s = Uri.parse(s).toFilePath();
@@ -152,14 +170,16 @@ String resolvePlaylistEntry(String entry, String? baseDir) {
 
 /// Returns the path to write into an exported playlist.
 ///
-/// Paths that live on the same drive / root as [baseDir] are written relative
-/// to it; everything else (and asset tracks) stays absolute.
+/// Stream URLs and asset tracks are written unchanged; paths that live on the
+/// same drive / root as [baseDir] are written relative to it; everything else
+/// stays absolute.
 String exportPlaylistPath(
   String trackPath,
   String? baseDir, {
   bool isAsset = false,
 }) {
-  if (isAsset || baseDir == null || baseDir.isEmpty) return trackPath;
+  if (isAsset || isStreamUrl(trackPath)) return trackPath;
+  if (baseDir == null || baseDir.isEmpty) return trackPath;
   if (!p.isAbsolute(trackPath) || !p.isAbsolute(baseDir)) return trackPath;
   final trackRoot = p.rootPrefix(trackPath).toLowerCase();
   final baseRoot = p.rootPrefix(baseDir).toLowerCase();

@@ -100,6 +100,10 @@ class _AppShortcutsState extends State<AppShortcuts> {
             ejectPickFiles(context, c),
         const SingleActivator(LogicalKeyboardKey.keyL, shift: true): () =>
             openFolderToPlaylist(context, c),
+        const SingleActivator(LogicalKeyboardKey.keyL, control: true): () =>
+            showOpenUrlDialog(context, c),
+        const SingleActivator(LogicalKeyboardKey.keyL, meta: true): () =>
+            showOpenUrlDialog(context, c),
         const SingleActivator(LogicalKeyboardKey.keyJ): () =>
             showJumpToTrackDialog(context, c),
         const SingleActivator(LogicalKeyboardKey.keyJ, control: true): () =>

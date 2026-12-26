@@ -13,6 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/track.dart';
 import '../services/output_devices.dart';
+import '../services/radio_stream.dart';
 import '../services/window_fit.dart';
 import '../skin.dart';
 import '../utils/aiff.dart';
@@ -21,9 +22,11 @@ import '../utils/eqf.dart';
 import '../utils/format.dart';
 import '../utils/gapless.dart';
 import '../utils/history_store.dart';
+import '../utils/icy.dart';
 import '../utils/metadata.dart';
 import '../utils/playlist_io.dart';
 import '../utils/replaygain.dart';
+import '../utils/stream_url.dart';
 import 'spectrum_data.dart';
 import 'track_notification.dart';
 import 'visualizer_settings.dart';
@@ -278,6 +281,28 @@ class PlayerController extends ChangeNotifier with WidgetsBindingObserver {
   /// Real-time spectrum data fed by the audio engine's FFT output.
   final SpectrumData spectrum = SpectrumData(barCount: 28);
 
+  // --- Internet radio state --------------------------------------------------
+  /// Connection/playback state of the current stream track.
+  RadioState radioState = RadioState.idle;
+
+  /// Human-readable status while connecting, buffering or reconnecting.
+  String? radioStatusMessage;
+
+  /// Latest ICY now-playing metadata for the current stream (ephemeral; not
+  /// written into the playlist entry so the station keeps its own title).
+  IcyMetadata? streamMetadata;
+
+  RadioStreamSession? _radioSession;
+  Stopwatch? _radioStopwatch;
+  bool _radioPausedByUser = false;
+  bool _radioReadingPaused = false;
+
+  static const int _radioMaxBufferBytes = 32 * 1024 * 1024;
+  // Keep at least bufferingTimeNeeds (2s) of decoded audio buffered before
+  // resuming network reads so backpressure never causes a playback underrun.
+  static const int _radioHighWaterBytes = 3 * 1024 * 1024;
+  static const int _radioLowWaterBytes = 1536 * 1024;
+
   // --- Audio engine state ----------------------------------------------------
   SoLoud get _soloud => SoLoud.instance;
   bool _engineReady = false;
@@ -367,6 +392,53 @@ class PlayerController extends ChangeNotifier with WidgetsBindingObserver {
       ? playlist[currentIndex]
       : null;
 
+  /// Whether the current track is an internet radio stream.
+  bool get isStreamTrack => currentTrack?.isStream ?? false;
+
+  /// Now-playing title for the main display and window title. For streams
+  /// this prefers the latest ICY `StreamTitle` ("Artist - Title").
+  String? get nowPlayingTitle {
+    final t = currentTrack;
+    if (t == null) return null;
+    if (t.isStream) {
+      final meta = streamMetadata;
+      if (meta != null && !meta.isEmpty) return meta.displayTitle;
+    }
+    return t.displayTitle;
+  }
+
+  /// Now-playing artist for the platform media session. Uses ICY metadata for
+  /// streams when available.
+  String? get nowPlayingArtist {
+    final t = currentTrack;
+    if (t == null) return null;
+    if (t.isStream) {
+      final meta = streamMetadata;
+      if (meta != null && meta.artist.isNotEmpty) return meta.artist;
+    }
+    return t.artist.isEmpty ? null : t.artist;
+  }
+
+  /// Status line shown while a stream is connecting, buffering or
+  /// reconnecting; null when nothing special needs to be shown.
+  String? get radioStatusText {
+    final t = currentTrack;
+    if (t == null || !t.isStream) return null;
+    switch (radioState) {
+      case RadioState.connecting:
+        return 'Connecting...';
+      case RadioState.buffering:
+        return 'Buffering...';
+      case RadioState.reconnecting:
+        return radioStatusMessage ?? 'Reconnecting...';
+      case RadioState.error:
+        return radioStatusMessage ?? 'Stream error';
+      case RadioState.playing:
+      case RadioState.idle:
+        return null;
+    }
+  }
+
   /// Playback state: playing, paused (a source is loaded but not playing) or
   /// stopped (no source loaded).
   PlaybackStatus get playbackStatus {
@@ -378,6 +450,10 @@ class PlayerController extends ChangeNotifier with WidgetsBindingObserver {
   String get infoLine {
     final t = currentTrack;
     if (t == null) return '---KBPS  STEREO  --.-KHZ';
+    if (t.isStream) {
+      final br = t.bitrate;
+      return br != null ? '${br}KBPS  STREAM' : 'STREAM';
+    }
     final br = t.bitrate ?? (t.isAsset ? 352 : 128);
     final sr = t.sampleRate ?? (t.isAsset ? 22050 : 44100);
     final ch = t.channels ?? (t.isAsset ? 1 : 2);
@@ -499,7 +575,7 @@ class PlayerController extends ChangeNotifier with WidgetsBindingObserver {
     // read them (or while the file was unavailable).
     final missing = [
       for (final t in playlist)
-        if (!t.isAsset && t.duration == null) t,
+        if (!t.isAsset && !t.isStream && t.duration == null) t,
     ];
     if (missing.isNotEmpty) unawaited(_probeMetadata(missing));
   }
@@ -773,6 +849,12 @@ class PlayerController extends ChangeNotifier with WidgetsBindingObserver {
     _soundSub = null;
     _decodeCancel?.cancel();
     _decodeCancel = null;
+    _radioSession?.dispose();
+    _radioSession = null;
+    _radioStopwatch?.stop();
+    _radioStopwatch = null;
+    _radioPausedByUser = false;
+    _radioReadingPaused = false;
     _resetGaplessCurrentState();
     final h = _handle;
     _handle = null;
@@ -810,6 +892,19 @@ class PlayerController extends ChangeNotifier with WidgetsBindingObserver {
     _posTimer?.cancel();
     _posTimer = Timer.periodic(const Duration(milliseconds: 200), (_) {
       if (!_engineReady || _disposed) return;
+      final current = currentTrack;
+      if (current != null && current.isStream) {
+        final sw = _radioStopwatch;
+        if (sw != null && sw.isRunning) {
+          final p = sw.elapsed;
+          if (p != position) {
+            position = p;
+            notifyListeners();
+          }
+        }
+        _updateRadioReading();
+        return;
+      }
       // Fallback hand-off in case the queue's end event is delayed: once the
       // engine clock reaches the hand-off point, the next voice is active.
       // For a crossfade the next voice starts earlier (scheduledAt) but the
@@ -874,9 +969,12 @@ class PlayerController extends ChangeNotifier with WidgetsBindingObserver {
       return null;
     }
     if (repeat == LoopMode.one) return null;
+    final current = currentTrack;
+    if (current != null && current.isStream) return null;
     final next = _nextIndex(auto: true);
     if (next == null || next == currentIndex) return null;
     if (next < 0 || next >= playlist.length) return null;
+    if (playlist[next].isStream) return null;
     return next;
   }
 
@@ -1391,6 +1489,12 @@ class PlayerController extends ChangeNotifier with WidgetsBindingObserver {
     }
     if (e.handle == _handle) {
       _handle = null;
+      if (currentTrack?.isStream == true) {
+        // A live stream never completes naturally; reconnect instead of
+        // advancing to the next playlist entry.
+        unawaited(playIndex(currentIndex));
+        return;
+      }
       unawaited(_handleComplete());
     }
   }
@@ -1482,6 +1586,11 @@ class PlayerController extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> _handleComplete() async {
     if (_completed || _disposed) return;
+    if (currentTrack?.isStream == true) {
+      // Live streams have no natural end; reconnect rather than advancing.
+      await playIndex(currentIndex);
+      return;
+    }
     _completed = true;
     _stopPosTimer();
     _handle = null;
@@ -1566,13 +1675,25 @@ class PlayerController extends ChangeNotifier with WidgetsBindingObserver {
     _completed = false;
     _clearError();
     final track = playlist[index];
+    if (!track.isStream) {
+      radioState = RadioState.idle;
+      radioStatusMessage = null;
+      streamMetadata = null;
+    }
     if (!_audioBound) {
       // Widget tests / previews run without the native audio engine.
       _resetGaplessCurrentState();
       _hasSource = true;
       playing = true;
       position = Duration.zero;
-      duration = track.duration ?? duration;
+      if (track.isStream) {
+        duration = Duration.zero;
+        radioState = RadioState.playing;
+        radioStatusMessage = null;
+        streamMetadata = null;
+      } else {
+        duration = track.duration ?? duration;
+      }
       _recordHistory(track);
       _announceTrack(track);
       _savePlaylist();
@@ -1605,96 +1726,100 @@ class PlayerController extends ChangeNotifier with WidgetsBindingObserver {
         }
         return;
       }
-      AudioSource? picked;
-      final pre = preloadedSource;
-      preloadedSource = null;
-      if (pre != null) {
-        if (_soloud.isValidAudioSource(pre)) {
-          picked = pre;
-        } else {
-          await _disposeSourceIfNotCurrent(pre);
-        }
-      }
-      final AudioSource source =
-          picked ??
-          (track.isAsset
-              ? await _soloud.loadAsset(track.path, mode: LoadMode.memory)
-              : await _loadFileSource(track));
-      if (_disposed || token != _playToken) {
-        try {
-          await _soloud.disposeSource(source);
-        } catch (_) {}
-        return;
-      }
-
-      Duration rawLen;
-      try {
-        rawLen = _soloud.getLength(source);
-      } catch (_) {
-        rawLen = Duration.zero;
-      }
-      final effectiveLen = rawLen > Duration.zero
-          ? rawLen
-          : (track.duration ?? Duration.zero);
-      final trim = gapless && rawLen > Duration.zero
-          ? playbackTrimForLength(track.gapless, rawLen)
-          : GaplessTrim.none(effectiveLen);
-      var trimStart = trim.trimStart;
-      var content = trim.content;
-
-      _source = source;
-      _soundSub = source.soundEvents.listen(
-        (e) => _onSoundEvent(source, e, token),
-      );
-      SoundHandle handle;
-      Duration? startAt;
-      if (trimStart > Duration.zero) {
-        // Start paused and seek past encoder delay so no pre-roll leaks out.
-        handle = _soloud.play(source, paused: true);
-        try {
-          _soloud.seek(handle, trimStart);
-        } catch (_) {
-          // Cannot seek this source: keep the pre-roll and only trim padding.
-          trimStart = Duration.zero;
-          if (rawLen > Duration.zero) {
-            content = rawLen - trim.trimEnd;
-            if (content <= Duration.zero) content = rawLen;
+      if (track.isStream) {
+        await _startRadioPlayback(track, token);
+      } else {
+        AudioSource? picked;
+        final pre = preloadedSource;
+        preloadedSource = null;
+        if (pre != null) {
+          if (_soloud.isValidAudioSource(pre)) {
+            picked = pre;
+          } else {
+            await _disposeSourceIfNotCurrent(pre);
           }
         }
-        // Read the engine clock before unpausing: if a mixer buffer runs
-        // before the voice actually starts, this is only early (a safe small
-        // tail cut), never late.
-        startAt = _engineNowOrNull();
-        _soloud.setPause(handle, false);
-      } else {
-        startAt = _engineNowOrNull();
-        handle = _soloud.play(source);
-      }
-      _handle = handle;
-      _liveHandles.add(handle);
-      _hasSource = true;
-      playing = true;
-      position = Duration.zero;
-      spectrum.reset();
-      _trimStart = trimStart;
-      _trimEnd = trim.trimEnd;
-      _contentDuration = content;
-      _positionOffset = trimStart;
-      _activeStartAt = startAt;
-      _currentStopScheduled = false;
-      if (rawLen > Duration.zero) {
-        duration = content;
-        if (track.duration != content) {
-          track.duration = content;
-          _savePlaylist();
+        final AudioSource source =
+            picked ??
+            (track.isAsset
+                ? await _soloud.loadAsset(track.path, mode: LoadMode.memory)
+                : await _loadFileSource(track));
+        if (_disposed || token != _playToken) {
+          try {
+            await _soloud.disposeSource(source);
+          } catch (_) {}
+          return;
         }
-      } else {
-        duration = track.duration ?? Duration.zero;
+
+        Duration rawLen;
+        try {
+          rawLen = _soloud.getLength(source);
+        } catch (_) {
+          rawLen = Duration.zero;
+        }
+        final effectiveLen = rawLen > Duration.zero
+            ? rawLen
+            : (track.duration ?? Duration.zero);
+        final trim = gapless && rawLen > Duration.zero
+            ? playbackTrimForLength(track.gapless, rawLen)
+            : GaplessTrim.none(effectiveLen);
+        var trimStart = trim.trimStart;
+        var content = trim.content;
+
+        _source = source;
+        _soundSub = source.soundEvents.listen(
+          (e) => _onSoundEvent(source, e, token),
+        );
+        SoundHandle handle;
+        Duration? startAt;
+        if (trimStart > Duration.zero) {
+          // Start paused and seek past encoder delay so no pre-roll leaks out.
+          handle = _soloud.play(source, paused: true);
+          try {
+            _soloud.seek(handle, trimStart);
+          } catch (_) {
+            // Cannot seek this source: keep the pre-roll and only trim padding.
+            trimStart = Duration.zero;
+            if (rawLen > Duration.zero) {
+              content = rawLen - trim.trimEnd;
+              if (content <= Duration.zero) content = rawLen;
+            }
+          }
+          // Read the engine clock before unpausing: if a mixer buffer runs
+          // before the voice actually starts, this is only early (a safe small
+          // tail cut), never late.
+          startAt = _engineNowOrNull();
+          _soloud.setPause(handle, false);
+        } else {
+          startAt = _engineNowOrNull();
+          handle = _soloud.play(source);
+        }
+        _handle = handle;
+        _liveHandles.add(handle);
+        _hasSource = true;
+        playing = true;
+        position = Duration.zero;
+        spectrum.reset();
+        _trimStart = trimStart;
+        _trimEnd = trim.trimEnd;
+        _contentDuration = content;
+        _positionOffset = trimStart;
+        _activeStartAt = startAt;
+        _currentStopScheduled = false;
+        if (rawLen > Duration.zero) {
+          duration = content;
+          if (track.duration != content) {
+            track.duration = content;
+            _savePlaylist();
+          }
+        } else {
+          duration = track.duration ?? Duration.zero;
+        }
+        _applyVolume();
+        _applyBalance();
+        _scheduleCurrentTrimStop();
+        _startPosTimer();
       }
-      _applyVolume();
-      _applyBalance();
-      _scheduleCurrentTrimStop();
-      _startPosTimer();
     } catch (e) {
       debugPrint('Playback error: $e');
       if (_disposed || token != _playToken) return;
@@ -1712,7 +1837,291 @@ class PlayerController extends ChangeNotifier with WidgetsBindingObserver {
     }
     _savePlaylist();
     notifyListeners();
-    if (playing) unawaited(_armGapless());
+    if (playing && !track.isStream) unawaited(_armGapless());
+  }
+
+  // ---------------------------------------------------------------------------
+  // Internet radio playback
+  // ---------------------------------------------------------------------------
+
+  void _setRadioState(RadioState state, {String? message}) {
+    if (radioState == state && radioStatusMessage == message) return;
+    radioState = state;
+    radioStatusMessage = message;
+    final sw = _radioStopwatch;
+    if (sw != null) {
+      if (state == RadioState.playing && playing) {
+        if (!sw.isRunning) sw.start();
+      } else if (sw.isRunning) {
+        sw.stop();
+      }
+    }
+    notifyListeners();
+  }
+
+  /// Starts streaming [track] through a SoLoud buffer stream fed by
+  /// [RadioStreamSession].
+  Future<void> _startRadioPlayback(Track track, int token) async {
+    _radioStopwatch?.stop();
+    _radioStopwatch = Stopwatch();
+    _radioPausedByUser = false;
+    _radioReadingPaused = false;
+    streamMetadata = null;
+    radioState = RadioState.connecting;
+    radioStatusMessage = null;
+    position = Duration.zero;
+    duration = Duration.zero;
+    _trimStart = Duration.zero;
+    _trimEnd = Duration.zero;
+    _contentDuration = Duration.zero;
+    _positionOffset = Duration.zero;
+    _activeStartAt = null;
+    _currentStopScheduled = false;
+    _resetGaplessCurrentState();
+    final source = _soloud.setBufferStream(
+      maxBufferSizeBytes: _radioMaxBufferBytes,
+      bufferingType: BufferingType.released,
+      bufferingTimeNeeds: 2.0,
+      format: BufferType.auto,
+      channels: Channels.stereo,
+      onBuffering: (isBuffering, handle, time) =>
+          _onRadioBuffering(token, isBuffering),
+    );
+    _source = source;
+    final handle = _soloud.play(source);
+    _handle = handle;
+    _liveHandles.add(handle);
+    _hasSource = true;
+    playing = true;
+    _applyVolume();
+    _applyBalance();
+    _startPosTimer();
+    final session = RadioStreamSession(
+      onAudio: (chunk) => _onRadioAudio(token, chunk),
+      onStatus: (status) => _onRadioStatus(token, status),
+      onMetadata: (meta) => _onRadioMetadata(token, meta),
+      onHeaders: (headers) => _onRadioHeaders(token, track, headers),
+      onStreamReset: () => _onRadioReset(token),
+    );
+    _radioSession = session;
+    notifyListeners();
+    session.start(track.path);
+  }
+
+  void _onRadioStatus(int token, RadioStreamStatus status) {
+    if (_disposed || token != _playToken) return;
+    switch (status.state) {
+      case RadioState.connecting:
+        _setRadioState(
+          status.attempt > 0 ? RadioState.reconnecting : RadioState.connecting,
+          message: status.message,
+        );
+        break;
+      case RadioState.buffering:
+        _setRadioState(RadioState.buffering, message: status.message);
+        break;
+      case RadioState.playing:
+        if (_radioPausedByUser) break;
+        // The SoLoud buffering callback decides when playback actually starts
+        // (enough data buffered); the first audio chunk just means the
+        // connection is healthy.
+        if (radioState == RadioState.connecting ||
+            radioState == RadioState.reconnecting) {
+          _setRadioState(RadioState.buffering);
+        }
+        break;
+      case RadioState.reconnecting:
+        _setRadioState(RadioState.reconnecting, message: status.message);
+        break;
+      case RadioState.error:
+        unawaited(_failRadio(token, status.message ?? 'Stream error'));
+        break;
+      case RadioState.idle:
+        break;
+    }
+  }
+
+  void _onRadioHeaders(int token, Track track, IcyHeaders headers) {
+    if (_disposed || token != _playToken) return;
+    final contentType = (headers.contentType ?? '').toLowerCase();
+    final looksAac =
+        contentType.contains('aac') ||
+        contentType.contains('m4a') ||
+        contentType.contains('mp4');
+    if (looksAac) {
+      _radioSession?.stop();
+      unawaited(
+        _failRadio(
+          token,
+          'AAC streams are not supported (use MP3, OGG/Opus or FLAC)',
+        ),
+      );
+      return;
+    }
+    var changed = false;
+    final name = headers.name?.trim();
+    if (name != null && name.isNotEmpty) {
+      final defaultTitle = Track.defaultStreamTitle(track.path);
+      if (track.title.trim().isEmpty || track.title == defaultTitle) {
+        track.title = name;
+        changed = true;
+      }
+    }
+    final bitrate = headers.bitrateKbps;
+    if (bitrate != null && bitrate > 0 && track.bitrate == null) {
+      track.bitrate = bitrate;
+      changed = true;
+    }
+    final genre = headers.genre?.trim();
+    if (genre != null && genre.isNotEmpty && track.genre == null) {
+      track.genre = genre;
+      changed = true;
+    }
+    if (changed) _savePlaylist();
+    if (radioState == RadioState.connecting ||
+        radioState == RadioState.reconnecting) {
+      _setRadioState(RadioState.buffering);
+    } else if (changed) {
+      notifyListeners();
+    }
+  }
+
+  void _onRadioAudio(int token, Uint8List chunk) {
+    if (_disposed || token != _playToken) return;
+    if (radioState == RadioState.error) return;
+    final source = _source;
+    if (source == null || !_engineReady) return;
+    try {
+      _soloud.addAudioDataStream(source, chunk);
+    } on SoLoudPcmBufferFullCppException {
+      _radioSession?.forceReconnect();
+      return;
+    } on SoLoudStreamEndedAlreadyCppException {
+      _radioSession?.forceReconnect();
+      return;
+    } catch (e) {
+      debugPrint('Radio stream decode error: $e');
+      unawaited(_failRadio(token, _radioDecodeErrorMessage(e)));
+      return;
+    }
+    _updateRadioReading();
+  }
+
+  String _radioDecodeErrorMessage(Object error) {
+    if (error is SoLoudAudioFormatNotSupportedCppException ||
+        error is SoLoudFailedToCreateDecoderCppException ||
+        error is SoLoudXiphLibsNotFoundCppException) {
+      return 'Unsupported stream format (MP3, OGG/Opus and FLAC are supported)';
+    }
+    return 'Cannot decode stream: $error';
+  }
+
+  void _onRadioBuffering(int token, bool isBuffering) {
+    if (_disposed || token != _playToken) return;
+    if (_radioPausedByUser) return;
+    if (isBuffering) {
+      if (radioState == RadioState.playing ||
+          radioState == RadioState.buffering) {
+        _setRadioState(RadioState.buffering);
+      }
+    } else {
+      if (radioState == RadioState.buffering ||
+          radioState == RadioState.playing) {
+        _setRadioState(RadioState.playing);
+      }
+    }
+  }
+
+  void _onRadioMetadata(int token, IcyMetadata metadata) {
+    if (_disposed || token != _playToken) return;
+    streamMetadata = metadata;
+    notifyListeners();
+  }
+
+  void _onRadioReset(int token) {
+    if (_disposed || token != _playToken) return;
+    final source = _source;
+    if (source != null) {
+      try {
+        if (_soloud.isValidAudioSource(source)) {
+          _soloud.resetBufferStream(source);
+        }
+      } catch (e) {
+        debugPrint('Radio reset error: $e');
+      }
+    }
+    if (radioState == RadioState.playing ||
+        radioState == RadioState.buffering) {
+      _setRadioState(RadioState.buffering);
+    }
+    _updateRadioReading();
+  }
+
+  /// Applies backpressure to the HTTP stream so the SoLoud buffer stays
+  /// bounded, and pauses reading entirely while the user paused playback.
+  void _updateRadioReading() {
+    final session = _radioSession;
+    final source = _source;
+    if (session == null || source == null || !_engineReady) return;
+    if (_radioPausedByUser) {
+      if (!_radioReadingPaused) {
+        _radioReadingPaused = true;
+        session.pauseReading();
+      }
+      return;
+    }
+    int buffered;
+    try {
+      buffered = _soloud.getBufferSize(source);
+    } catch (_) {
+      return;
+    }
+    if (_radioReadingPaused) {
+      if (buffered <= _radioLowWaterBytes) {
+        _radioReadingPaused = false;
+        session.resumeReading();
+      }
+    } else if (buffered >= _radioHighWaterBytes) {
+      _radioReadingPaused = true;
+      session.pauseReading();
+    }
+  }
+
+  Future<void> _failRadio(int token, String message) async {
+    if (_disposed || token != _playToken) return;
+    radioState = RadioState.error;
+    radioStatusMessage = message;
+    playing = false;
+    _hasSource = false;
+    _completed = false;
+    _stopPosTimer();
+    _radioStopwatch?.stop();
+    _radioSession?.stop();
+    await _stopVoice();
+    if (_disposed || token != _playToken) return;
+    _setError(message);
+    notifyListeners();
+  }
+
+  /// Opens and plays an HTTP(S) internet radio URL. Validates the URL, adds
+  /// it to the playlist when it is not already present, and starts playback.
+  Future<bool> openStreamUrl(String input) async {
+    final validation = validateStreamUrl(input);
+    if (!validation.isValid) {
+      _setError(validation.error ?? 'Invalid stream URL');
+      notifyListeners();
+      return false;
+    }
+    final url = validation.url!;
+    var index = playlist.indexWhere((t) => t.isStream && t.path == url);
+    if (index < 0) {
+      playlist.add(Track.fromStreamUrl(url));
+      index = playlist.length - 1;
+      _savePlaylist();
+      notifyListeners();
+    }
+    await playIndex(index);
+    return playing;
   }
 
   Future<void> playOrResume() async {
@@ -1738,6 +2147,35 @@ class PlayerController extends ChangeNotifier with WidgetsBindingObserver {
     final ok = await _ensureEngine();
     if (!ok) {
       await playIndex(currentIndex);
+      return;
+    }
+    if (isStreamTrack) {
+      final session = _radioSession;
+      if (session == null) {
+        await playIndex(currentIndex);
+        return;
+      }
+      try {
+        if (_completed || !_soloud.getIsValidVoiceHandle(h)) {
+          await playIndex(currentIndex);
+          return;
+        }
+        _radioPausedByUser = false;
+        _soloud.setPause(h, false);
+      } catch (_) {
+        await playIndex(currentIndex);
+        return;
+      }
+      playing = true;
+      if (radioState == RadioState.idle) radioState = RadioState.playing;
+      final sw = _radioStopwatch;
+      if (radioState == RadioState.playing && sw != null && !sw.isRunning) {
+        sw.start();
+      }
+      _startPosTimer();
+      _applyVolume();
+      _updateRadioReading();
+      notifyListeners();
       return;
     }
     try {
@@ -1776,6 +2214,12 @@ class PlayerController extends ChangeNotifier with WidgetsBindingObserver {
     // A scheduled next voice keeps counting down while the current one is
     // paused, so cancel it and re-arm relative to the resumed position later.
     _cancelPendingNext();
+    if (isStreamTrack) {
+      _radioPausedByUser = true;
+      _radioStopwatch?.stop();
+      _radioReadingPaused = true;
+      _radioSession?.pauseReading();
+    }
     final h = _handle;
     if (h != null && _engineReady) {
       try {
@@ -1808,7 +2252,12 @@ class PlayerController extends ChangeNotifier with WidgetsBindingObserver {
     _completed = false;
     _hasSource = false;
     position = Duration.zero;
-    duration = currentTrack?.duration ?? Duration.zero;
+    duration = currentTrack?.isStream == true
+        ? Duration.zero
+        : currentTrack?.duration ?? Duration.zero;
+    radioState = RadioState.idle;
+    radioStatusMessage = null;
+    streamMetadata = null;
     spectrum.reset();
     _clearTrackNotice(resetAnnouncement: true);
     _applyVolume();
@@ -1893,7 +2342,7 @@ class PlayerController extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> previous() async {
     if (playlist.isEmpty) return;
     stopAfterCurrent = false;
-    if (position.inSeconds > 3 && _hasSource) {
+    if (!isStreamTrack && position.inSeconds > 3 && _hasSource) {
       await seek(Duration.zero);
       return;
     }
@@ -1920,7 +2369,7 @@ class PlayerController extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> seek(Duration d) async {
-    if (!_hasSource) return;
+    if (!_hasSource || isStreamTrack) return;
     final maxMs = max(0, duration.inMilliseconds);
     final clamped = Duration(
       milliseconds: d.inMilliseconds.clamp(0, maxMs).toInt(),
@@ -2228,6 +2677,7 @@ class PlayerController extends ChangeNotifier with WidgetsBindingObserver {
   /// Adds files synchronously (so playback can start immediately) and probes
   /// tags/duration in the background, updating tracks as results arrive.
   static String _pathKey(String path) {
+    if (isStreamUrl(path)) return path;
     var key = path.replaceAll('\\', '/');
     if (defaultTargetPlatform == TargetPlatform.windows ||
         defaultTargetPlatform == TargetPlatform.macOS) {
@@ -2254,13 +2704,14 @@ class PlayerController extends ChangeNotifier with WidgetsBindingObserver {
     for (final entry in entries) {
       final path = entry.path;
       if (path.isEmpty || !existing.add(_pathKey(path))) continue;
-      final t = Track.fromPath(
-        path,
-        title: entry.title,
-        duration: entry.duration,
-      );
+      final stream = entry.isStream;
+      final t = stream
+          ? Track.fromStreamUrl(path, title: entry.title)
+          : Track.fromPath(path, title: entry.title, duration: entry.duration);
       playlist.add(t);
       added.add(t);
+      // Streams carry no local tags/duration to probe.
+      if (stream) continue;
       // Entries that already carry title and duration are ready to display;
       // only probe files whose metadata is still missing.
       if (entry.title == null || entry.duration == null) toProbe.add(t);
@@ -2280,6 +2731,11 @@ class PlayerController extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> _probeMetadata(List<Track> tracks) async {
+    tracks = [
+      for (final t in tracks)
+        if (!t.isStream) t,
+    ];
+    if (tracks.isEmpty) return;
     const batch = 4;
     for (var i = 0; i < tracks.length; i += batch) {
       final chunk = tracks.sublist(i, min(i + batch, tracks.length));
@@ -2593,12 +3049,13 @@ class PlayerController extends ChangeNotifier with WidgetsBindingObserver {
     selectOnly(vis.last);
   }
 
-  /// Indices of non-asset entries whose local files no longer exist.
+  /// Indices of non-asset, non-stream entries whose local files no longer
+  /// exist.
   List<int> missingFileIndices() {
     final out = <int>[];
     for (var i = 0; i < playlist.length; i++) {
       final t = playlist[i];
-      if (t.isAsset || t.path.isEmpty) continue;
+      if (t.isAsset || t.isStream || t.path.isEmpty) continue;
       if (!File(t.path).existsSync()) out.add(i);
     }
     return out;
@@ -2670,6 +3127,9 @@ class PlayerController extends ChangeNotifier with WidgetsBindingObserver {
     duration = Duration.zero;
     _hasSource = false;
     _completed = false;
+    radioState = RadioState.idle;
+    radioStatusMessage = null;
+    streamMetadata = null;
     spectrum.reset();
     _clearTrackNotice(resetAnnouncement: true);
     unawaited(_stopVoice());
@@ -2721,16 +3181,20 @@ class PlayerController extends ChangeNotifier with WidgetsBindingObserver {
   }) {
     if (path.isEmpty) return false;
     if (_playlistIndexForPath(path) >= 0) return false;
-    final fallback = Track.fromPath(path);
-    playlist.add(
-      Track(
+    final Track track;
+    if (isStreamUrl(path)) {
+      track = Track.fromStreamUrl(path, title: title, artist: artist);
+    } else {
+      final fallback = Track.fromPath(path);
+      track = Track(
         id: '${DateTime.now().microsecondsSinceEpoch}_${path.hashCode}',
         title: title.trim().isEmpty ? fallback.title : title,
         artist: artist.trim().isEmpty ? fallback.artist : artist,
         path: path,
         isAsset: HistoryStore.isAssetPath(path),
-      ),
-    );
+      );
+    }
+    playlist.add(track);
     _refreshGapless();
     _savePlaylist();
     notifyListeners();
@@ -3002,6 +3466,10 @@ class PlayerController extends ChangeNotifier with WidgetsBindingObserver {
     _visTimer?.cancel();
     _audioData?.dispose();
     _audioData = null;
+    _radioSession?.dispose();
+    _radioSession = null;
+    _radioStopwatch?.stop();
+    _radioStopwatch = null;
     if (_engineReady) unawaited(_stopVoice());
     super.dispose();
   }
