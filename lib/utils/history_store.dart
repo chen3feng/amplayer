@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'stream_url.dart';
+
 /// Shared behaviour for persisted track references (history and bookmarks).
 abstract class SavedTrack {
   const SavedTrack();
@@ -115,12 +117,15 @@ class HistoryStore {
   /// Built-in asset tracks use an `assets/...` path instead of a real file.
   static bool isAssetPath(String path) => path.startsWith('assets/');
 
-  /// Whether a saved path no longer points at an existing file.
+  /// Whether a saved path no longer points at an existing file. Stream URLs
+  /// are never considered missing.
   static bool isPathMissing(String path) =>
-      !isAssetPath(path) && !File(path).existsSync();
+      !isStreamUrl(path) && !isAssetPath(path) && !File(path).existsSync();
 
   /// Normalised key for comparing paths (case-insensitive on Windows/macOS).
+  /// Stream URLs are kept verbatim because URL paths are case-sensitive.
   static String pathKey(String path) {
+    if (isStreamUrl(path)) return path;
     var key = path.replaceAll('\\', '/');
     if (Platform.isWindows || Platform.isMacOS) {
       key = key.toLowerCase();

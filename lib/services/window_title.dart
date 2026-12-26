@@ -30,7 +30,7 @@ class WindowTitleSync {
   String get title => _lastTitle;
 
   String _computeTitle() => formatWindowTitle(
-    trackTitle: _controller.currentTrack?.displayTitle,
+    trackTitle: _controller.nowPlayingTitle,
     status: _controller.playbackStatus,
   );
 

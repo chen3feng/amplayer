@@ -1,6 +1,7 @@
 import 'package:path/path.dart' as p;
 
 import '../utils/gapless.dart';
+import '../utils/stream_url.dart';
 import '../utils/text_encoding.dart';
 
 /// Metadata read from an audio file's tags and stream headers.
@@ -64,6 +65,10 @@ class Track {
   String artist;
   final String path;
   final bool isAsset;
+
+  /// True for internet radio / HTTP(S) stream entries. Streams have no fixed
+  /// duration and cannot be seeked.
+  final bool isStream;
   Duration? duration;
 
   String? album;
@@ -88,6 +93,7 @@ class Track {
     required this.artist,
     required this.path,
     this.isAsset = false,
+    this.isStream = false,
     this.duration,
     this.album,
     this.genre,
@@ -124,7 +130,9 @@ class Track {
     if (m.channels != null && m.channels! > 0) channels = m.channels;
     if (m.bitDepth != null && m.bitDepth! > 0) bitDepth = m.bitDepth;
     if (m.gapless != null) gapless = m.gapless;
-    if (m.duration != null && m.duration! > Duration.zero) duration = m.duration;
+    if (m.duration != null && m.duration! > Duration.zero) {
+      duration = m.duration;
+    }
     final trackGain = m.replayGainTrackDb;
     if (trackGain != null && trackGain.isFinite) {
       replayGainTrackDb = trackGain;
@@ -144,36 +152,45 @@ class Track {
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'title': title,
-        'artist': artist,
-        'path': path,
-        'isAsset': isAsset,
-        'durationMs': duration?.inMilliseconds,
-        if (album != null) 'album': album,
-        if (genre != null) 'genre': genre,
-        if (year != null) 'year': year,
-        if (bitrate != null) 'bitrate': bitrate,
-        if (sampleRate != null) 'sampleRate': sampleRate,
-        if (channels != null) 'channels': channels,
-        if (bitDepth != null) 'bitDepth': bitDepth,
-        if (gapless != null) 'gapless': gapless!.toJson(),
-        if (replayGainTrackDb != null) 'replayGainTrackDb': replayGainTrackDb,
-        if (replayGainTrackPeak != null)
-          'replayGainTrackPeak': replayGainTrackPeak,
-        if (replayGainAlbumDb != null) 'replayGainAlbumDb': replayGainAlbumDb,
-        if (replayGainAlbumPeak != null)
-          'replayGainAlbumPeak': replayGainAlbumPeak,
-      };
+    'id': id,
+    'title': title,
+    'artist': artist,
+    'path': path,
+    'isAsset': isAsset,
+    if (isStream) 'isStream': true,
+    'durationMs': duration?.inMilliseconds,
+    if (album != null) 'album': album,
+    if (genre != null) 'genre': genre,
+    if (year != null) 'year': year,
+    if (bitrate != null) 'bitrate': bitrate,
+    if (sampleRate != null) 'sampleRate': sampleRate,
+    if (channels != null) 'channels': channels,
+    if (bitDepth != null) 'bitDepth': bitDepth,
+    if (gapless != null) 'gapless': gapless!.toJson(),
+    if (replayGainTrackDb != null) 'replayGainTrackDb': replayGainTrackDb,
+    if (replayGainTrackPeak != null) 'replayGainTrackPeak': replayGainTrackPeak,
+    if (replayGainAlbumDb != null) 'replayGainAlbumDb': replayGainAlbumDb,
+    if (replayGainAlbumPeak != null) 'replayGainAlbumPeak': replayGainAlbumPeak,
+  };
 
   factory Track.fromJson(Map<String, dynamic> json) {
+    final path = json['path'] as String? ?? '';
+    final stream = json['isStream'] as bool? ?? isStreamUrl(path);
+    final rawTitle = json['title'] as String?;
+    final rawArtist = json['artist'] as String?;
     return Track(
-      id: json['id'] as String? ??
+      id:
+          json['id'] as String? ??
           DateTime.now().microsecondsSinceEpoch.toString(),
-      title: repairLegacyText(json['title'] as String? ?? 'Unknown'),
-      artist: repairLegacyText(json['artist'] as String? ?? 'Unknown Artist'),
-      path: json['path'] as String? ?? '',
+      title: rawTitle != null
+          ? repairLegacyText(rawTitle)
+          : (stream ? defaultStreamTitle(path) : 'Unknown'),
+      artist: rawArtist != null
+          ? repairLegacyText(rawArtist)
+          : 'Unknown Artist',
+      path: path,
       isAsset: json['isAsset'] as bool? ?? false,
+      isStream: stream,
       duration: json['durationMs'] == null
           ? null
           : Duration(milliseconds: json['durationMs'] as int),
@@ -194,20 +211,20 @@ class Track {
 
   /// Built-in demo track so the player makes sound on first launch.
   factory Track.demo() => Track(
-        id: 'demo',
-        title: 'Retro Synth Demo',
-        artist: 'amplayer',
-        path: 'assets/demo_retro.wav',
-        isAsset: true,
-        duration: const Duration(seconds: 12),
-        album: 'amplayer Demos',
-        genre: 'Synthwave',
-        year: 2026,
-        bitrate: 352,
-        sampleRate: 22050,
-        channels: 1,
-        bitDepth: 16,
-      );
+    id: 'demo',
+    title: 'Retro Synth Demo',
+    artist: 'amplayer',
+    path: 'assets/demo_retro.wav',
+    isAsset: true,
+    duration: const Duration(seconds: 12),
+    album: 'amplayer Demos',
+    genre: 'Synthwave',
+    year: 2026,
+    bitrate: 352,
+    sampleRate: 22050,
+    channels: 1,
+    bitDepth: 16,
+  );
 
   /// Derives artist / title from a file name such as "Artist - Title.mp3".
   ///
@@ -246,6 +263,44 @@ class Track {
       artist: artist,
       path: path,
       duration: duration != null && duration > Duration.zero ? duration : null,
+    );
+  }
+
+  /// Title derived from a stream URL when no station name is known yet.
+  static String defaultStreamTitle(String url) {
+    final uri = Uri.tryParse(url);
+    final host = uri?.host ?? '';
+    if (host.isNotEmpty) return host;
+    return url;
+  }
+
+  /// Creates an internet radio entry for [url].
+  ///
+  /// [title] (from an M3U `#EXTINF` / PLS `TitleN` entry) is split into
+  /// artist and title when it contains `" - "`. Without it the host name is
+  /// used until the station reports its `icy-name`.
+  factory Track.fromStreamUrl(String url, {String? title, String? artist}) {
+    final trimmedUrl = url.trim();
+    var artistName = artist?.trim() ?? '';
+    var trackTitle = '';
+    final entryTitle = title?.trim();
+    if (entryTitle != null && entryTitle.isNotEmpty) {
+      final parts = entryTitle.split(' - ');
+      if (parts.length >= 2 && parts.first.trim().isNotEmpty) {
+        if (artistName.isEmpty) artistName = parts.first.trim();
+        trackTitle = parts.sublist(1).join(' - ').trim();
+      } else {
+        trackTitle = entryTitle;
+      }
+    }
+    if (trackTitle.isEmpty) trackTitle = defaultStreamTitle(trimmedUrl);
+    if (artistName.isEmpty) artistName = 'Unknown Artist';
+    return Track(
+      id: '${DateTime.now().microsecondsSinceEpoch}_${trimmedUrl.hashCode}',
+      title: trackTitle,
+      artist: artistName,
+      path: trimmedUrl,
+      isStream: true,
     );
   }
 }
