@@ -3,10 +3,12 @@ import 'package:flutter/material.dart';
 
 import '../skin.dart';
 import '../state/player_controller.dart';
+import '../state/visualizer_settings.dart';
 import '../utils/format.dart';
 import '../utils/replaygain.dart';
 import 'actions.dart';
 import 'digital_display.dart';
+import 'marquee_text.dart';
 import 'skin_icons.dart';
 import 'skin_widgets.dart';
 import 'visualizer.dart';
@@ -199,6 +201,33 @@ class MainWindow extends StatelessWidget {
     ),
     skinMenuItem('shortcuts', 'Keyboard shortcuts...'),
     skinMenuItem('about', 'About amplayer'),
+    const PopupMenuDivider(height: 8),
+    skinMenuItem(
+      'viz_bars',
+      'Visualizer: Bars',
+      checked: c.visualizerMode == VisualizerMode.bars,
+    ),
+    skinMenuItem(
+      'viz_scope',
+      'Visualizer: Oscilloscope',
+      checked: c.visualizerMode == VisualizerMode.oscilloscope,
+    ),
+    skinMenuItem(
+      'viz_classic',
+      'Visualizer style: Classic',
+      checked: c.visualizerStyle == VisualizerStyle.classic,
+    ),
+    skinMenuItem(
+      'viz_dots',
+      'Visualizer style: Dots',
+      checked: c.visualizerStyle == VisualizerStyle.dots,
+    ),
+    skinMenuItem(
+      'track_notifier',
+      'Track change notifier',
+      checked: c.trackNotifierEnabled,
+    ),
+    const PopupMenuDivider(height: 8),
     skinMenuItem('exit', 'Exit'),
   ];
 
@@ -278,6 +307,21 @@ class MainWindow extends StatelessWidget {
         break;
       case 'theme_modern':
         c.setTheme(AppTheme.modern);
+        break;
+      case 'viz_bars':
+        c.setVisualizerMode(VisualizerMode.bars);
+        break;
+      case 'viz_scope':
+        c.setVisualizerMode(VisualizerMode.oscilloscope);
+        break;
+      case 'viz_classic':
+        c.setVisualizerStyle(VisualizerStyle.classic);
+        break;
+      case 'viz_dots':
+        c.setVisualizerStyle(VisualizerStyle.dots);
+        break;
+      case 'track_notifier':
+        c.toggleTrackNotifier();
         break;
       case 'shortcuts':
         await showShortcutsDialog(context);
@@ -482,10 +526,9 @@ class _DisplayScreen extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(
-                          title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                        MarqueeText(
+                          text: title,
+                          resetKey: '${c.currentTrack?.id}|${c.currentIndex}',
                           style: SkinText.white(17.5)
                               .copyWith(letterSpacing: 0.1),
                         ),
@@ -514,6 +557,8 @@ class _DisplayScreen extends StatelessWidget {
                 width: 236,
                 height: 58,
                 spectrum: c.spectrum,
+                mode: c.visualizerMode,
+                style: c.visualizerStyle,
               ),
             ],
           ),

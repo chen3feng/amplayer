@@ -19,6 +19,8 @@ import '../utils/metadata.dart';
 import '../utils/playlist_io.dart';
 import '../utils/replaygain.dart';
 import 'spectrum_data.dart';
+import 'track_notification.dart';
+import 'visualizer_settings.dart';
 
 enum LoopMode { off, all, one }
 
@@ -160,6 +162,19 @@ class PlayerController extends ChangeNotifier {
 
   /// Active colour scheme; persisted across launches.
   AppTheme theme = AppTheme.original;
+
+  /// Visualizer rendering mode and style; persisted across launches.
+  VisualizerMode visualizerMode = VisualizerMode.bars;
+  VisualizerStyle visualizerStyle = VisualizerStyle.classic;
+
+  /// Whether the transient track-change notifier is shown; persisted.
+  bool trackNotifierEnabled = true;
+
+  /// Active track-change notice, or null when nothing is being shown.
+  TrackNotification? trackNotice;
+
+  int _noticeSequence = 0;
+  String? _lastAnnouncedTrackKey;
 
   final List<Track> playlist = [];
   int currentIndex = -1;
@@ -385,6 +400,17 @@ class PlayerController extends ChangeNotifier {
       orElse: () => AppTheme.original,
     );
     Skin.applyTheme(theme);
+    final vizMode = _prefs.getString('visualizerMode');
+    visualizerMode = VisualizerMode.values.firstWhere(
+      (m) => m.name == vizMode,
+      orElse: () => VisualizerMode.bars,
+    );
+    final vizStyle = _prefs.getString('visualizerStyle');
+    visualizerStyle = VisualizerStyle.values.firstWhere(
+      (s) => s.name == vizStyle,
+      orElse: () => VisualizerStyle.classic,
+    );
+    trackNotifierEnabled = _prefs.getBool('trackNotifier') ?? true;
     playlistName = _prefs.getString('playlistName') ?? 'PLAYLIST 001';
     history.addAll(
       HistoryStore.decodeHistory(
@@ -456,7 +482,8 @@ class PlayerController extends ChangeNotifier {
           if (samples.length >= 512) {
             // First 256 floats are FFT magnitudes, the next 256 the waveform.
             final fft = Float32List.sublistView(samples, 0, 256);
-            spectrum.updateFromFft(fft);
+            final wave = Float32List.sublistView(samples, 256, 512);
+            spectrum.updateFromFft(fft, waveform: wave);
           }
         } catch (_) {}
       });
@@ -1213,6 +1240,7 @@ class PlayerController extends ChangeNotifier {
       unawaited(_disposeSourceIfNotCurrent(oldSource));
     }
     _recordHistory(track);
+    _announceTrack(track);
     _savePlaylist();
     notifyListeners();
     unawaited(_armGapless());
@@ -1233,6 +1261,7 @@ class PlayerController extends ChangeNotifier {
       playing = false;
       position = Duration.zero;
       spectrum.reset();
+      _clearTrackNotice(resetAnnouncement: true);
       notifyListeners();
       return;
     }
@@ -1270,6 +1299,7 @@ class PlayerController extends ChangeNotifier {
       playing = false;
       position = Duration.zero;
       spectrum.reset();
+      _clearTrackNotice(resetAnnouncement: true);
       notifyListeners();
     }
   }
@@ -1312,6 +1342,7 @@ class PlayerController extends ChangeNotifier {
       position = Duration.zero;
       duration = track.duration ?? duration;
       _recordHistory(track);
+      _announceTrack(track);
       _savePlaylist();
       notifyListeners();
       return;
@@ -1442,7 +1473,10 @@ class PlayerController extends ChangeNotifier {
     }
     if (_disposed || token != _playToken) return;
     // Only record tracks whose playback actually started.
-    if (playing) _recordHistory(track);
+    if (playing) {
+      _recordHistory(track);
+      _announceTrack(track);
+    }
     _savePlaylist();
     notifyListeners();
     if (playing) unawaited(_armGapless());
@@ -1543,6 +1577,7 @@ class PlayerController extends ChangeNotifier {
     position = Duration.zero;
     duration = currentTrack?.duration ?? Duration.zero;
     spectrum.reset();
+    _clearTrackNotice(resetAnnouncement: true);
     _applyVolume();
     notifyListeners();
   }
@@ -1740,6 +1775,50 @@ class PlayerController extends ChangeNotifier {
     timeRemaining = !timeRemaining;
     _prefs.setBool('timeRemaining', timeRemaining);
     notifyListeners();
+  }
+
+  /// Selects the visualizer mode (bars or oscilloscope) and persists it.
+  void setVisualizerMode(VisualizerMode mode) {
+    if (visualizerMode == mode) return;
+    visualizerMode = mode;
+    _prefs.setString('visualizerMode', mode.name);
+    notifyListeners();
+  }
+
+  /// Selects the visualizer style (classic or dots) and persists it.
+  void setVisualizerStyle(VisualizerStyle style) {
+    if (visualizerStyle == style) return;
+    visualizerStyle = style;
+    _prefs.setString('visualizerStyle', style.name);
+    notifyListeners();
+  }
+
+  /// Toggles the transient track-change notifier and persists the setting.
+  void toggleTrackNotifier() {
+    trackNotifierEnabled = !trackNotifierEnabled;
+    _prefs.setBool('trackNotifier', trackNotifierEnabled);
+    if (!trackNotifierEnabled) _clearTrackNotice();
+    notifyListeners();
+  }
+
+  /// Immediately hides any visible track-change notice.
+  void dismissTrackNotice() {
+    if (trackNotice == null) return;
+    _clearTrackNotice();
+    notifyListeners();
+  }
+
+  void _announceTrack(Track track) {
+    if (!trackNotifierEnabled || _disposed) return;
+    final key = '${track.id}|${track.path}';
+    if (_lastAnnouncedTrackKey == key) return;
+    _lastAnnouncedTrackKey = key;
+    trackNotice = TrackNotification.fromTrack(++_noticeSequence, track);
+  }
+
+  void _clearTrackNotice({bool resetAnnouncement = false}) {
+    trackNotice = null;
+    if (resetAnnouncement) _lastAnnouncedTrackKey = null;
   }
 
   /// Selects the ReplayGain loudness compensation mode and persists it.
@@ -2271,6 +2350,7 @@ class PlayerController extends ChangeNotifier {
     _hasSource = false;
     _completed = false;
     spectrum.reset();
+    _clearTrackNotice(resetAnnouncement: true);
     unawaited(_stopVoice());
   }
 
