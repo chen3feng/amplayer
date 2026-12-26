@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 
 import '../models/track.dart';
 import '../skin.dart';
+import '../skin_loader.dart';
 import '../state/player_controller.dart';
 import '../utils/eqf.dart';
 import '../utils/file_info.dart';
@@ -126,6 +127,55 @@ Future<void> openPlaylistFile(BuildContext context, PlayerController c) async {
     c.addEntries(existing);
   } catch (e) {
     debugPrint('Open playlist error: $e');
+  }
+}
+
+/// Opens a classic Winamp `.wsz` skin and applies its `pledit.txt` /
+/// `viscolor.txt` colours to the vector skin. Malformed files show an error
+/// dialog instead of throwing.
+Future<void> openWszSkin(BuildContext context, PlayerController c) async {
+  final PlatformFile picked;
+  try {
+    final files = await FilePicker.pickFiles(
+      dialogTitle: 'Open Winamp skin (.wsz)',
+      type: FileType.any,
+    );
+    if (files.isEmpty) return;
+    picked = files.first;
+  } catch (e) {
+    debugPrint('Open skin picker error: $e');
+    return;
+  }
+  final path = picked.path;
+  final Uint8List bytes;
+  try {
+    bytes = await picked.readAsBytes();
+  } catch (e) {
+    if (context.mounted) {
+      await showMessageDialog(
+        context,
+        title: 'SKIN ERROR',
+        message: 'Unable to read the selected skin file: $e',
+      );
+    }
+    return;
+  }
+  final skinPath = (path != null && path.isNotEmpty) ? path : picked.name;
+  try {
+    final skin = parseWszSkin(bytes, path: skinPath);
+    c.setWszSkin(skin);
+  } on SkinFormatException catch (e) {
+    if (context.mounted) {
+      await showMessageDialog(context, title: 'SKIN ERROR', message: e.message);
+    }
+  } catch (e) {
+    if (context.mounted) {
+      await showMessageDialog(
+        context,
+        title: 'SKIN ERROR',
+        message: 'Unable to load the skin: $e',
+      );
+    }
   }
 }
 
@@ -712,9 +762,7 @@ class _FileInfoDialogState extends State<_FileInfoDialog> {
                                 future: _sizeFuture,
                                 builder: (_, snap) => _row(
                                   'File size',
-                                  snap.hasData
-                                      ? fmtFileSize(snap.data!)
-                                      : '—',
+                                  snap.hasData ? fmtFileSize(snap.data!) : '—',
                                 ),
                               ),
                               _row('Path', _orDash(t.path)),
@@ -957,7 +1005,10 @@ class _SaveEqPresetDialogState extends State<_SaveEqPresetDialog> {
 }
 
 /// Skinned dialog for deleting user equalizer presets.
-Future<void> showDeleteEqPresetDialog(BuildContext context, PlayerController c) {
+Future<void> showDeleteEqPresetDialog(
+  BuildContext context,
+  PlayerController c,
+) {
   return showDialog<void>(
     context: context,
     barrierColor: const Color(0xAA000000),
@@ -1052,9 +1103,8 @@ class _DeleteEqPresetDialog extends StatelessWidget {
                                   SkinButton(
                                     width: 70,
                                     height: 26,
-                                    onTap: () => c.deleteUserPreset(
-                                      preset.name,
-                                    ),
+                                    onTap: () =>
+                                        c.deleteUserPreset(preset.name),
                                     child: Text(
                                       'Delete',
                                       style: SkinText.button(12),
@@ -1964,6 +2014,7 @@ const List<(String, String)> _shortcutHelp = [
   ('Alt+E', 'Toggle Equalizer'),
   ('Alt+G', 'Toggle Playlist Editor'),
   ('Alt+L', 'Show all panels'),
+  ('Alt+S', 'Switch theme'),
   ('Ctrl/Cmd+H', 'Show play history'),
   ('Ctrl/Cmd+Shift+H', 'Bookmark / unbookmark current track'),
   ('F1', 'Show this help'),

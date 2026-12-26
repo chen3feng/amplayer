@@ -173,21 +173,13 @@ class MainWindow extends StatelessWidget {
     const PopupMenuDivider(height: 8),
     skinMenuItem('jump_time', 'Jump to time...'),
     const PopupMenuDivider(height: 8),
-    skinMenuItem(
-      'theme_original',
-      'Theme: Original',
-      checked: c.theme == AppTheme.original,
-    ),
-    skinMenuItem(
-      'theme_bento',
-      'Theme: Bento',
-      checked: c.theme == AppTheme.bento,
-    ),
-    skinMenuItem(
-      'theme_modern',
-      'Theme: Modern',
-      checked: c.theme == AppTheme.modern,
-    ),
+    for (final t in c.availableThemes)
+      skinMenuItem(
+        'theme:${t.key}',
+        'Theme: ${t.label}',
+        checked: c.activeSkinKey == t.key,
+      ),
+    skinMenuItem('skin_open', 'Open skin (.wsz)...'),
     const PopupMenuDivider(height: 8),
     skinMenuItem('history', 'History...'),
     skinMenuItem('bookmarks', 'Bookmarks...'),
@@ -203,6 +195,16 @@ class MainWindow extends StatelessWidget {
   ];
 
   Future<void> _onMainMenuSelected(BuildContext context, String v) async {
+    if (v.startsWith('theme:')) {
+      final key = v.substring('theme:'.length);
+      for (final t in c.availableThemes) {
+        if (t.key == key) {
+          c.setSkinTheme(t);
+          break;
+        }
+      }
+      return;
+    }
     switch (v) {
       case 'add':
         await ejectPickFiles(context, c);
@@ -270,14 +272,8 @@ class MainWindow extends StatelessWidget {
       case 'jump_time':
         await showJumpToTimeDialog(context, c);
         break;
-      case 'theme_original':
-        c.setTheme(AppTheme.original);
-        break;
-      case 'theme_bento':
-        c.setTheme(AppTheme.bento);
-        break;
-      case 'theme_modern':
-        c.setTheme(AppTheme.modern);
+      case 'skin_open':
+        await openWszSkin(context, c);
         break;
       case 'shortcuts':
         await showShortcutsDialog(context);

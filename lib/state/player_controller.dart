@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/track.dart';
 import '../skin.dart';
+import '../skin_loader.dart';
 import '../utils/eqf.dart';
 import '../utils/format.dart';
 import '../utils/gapless.dart';
@@ -151,15 +152,30 @@ const List<EqPreset> kEqPresets = [
 class PlayerController extends ChangeNotifier {
   /// [bindAudio] is false only in widget tests / previews where the native
   /// audio plugin is unavailable.
-  PlayerController(this._prefs, {bool bindAudio = true}) {
+  PlayerController(
+    this._prefs, {
+    bool bindAudio = true,
+    List<SkinTheme> bundledSkins = const [],
+  }) {
+    this.bundledSkins.addAll(bundledSkins);
     _load();
     if (bindAudio) _bind();
   }
 
   final SharedPreferences _prefs;
 
-  /// Active colour scheme; persisted across launches.
+  /// Active built-in colour scheme; persisted across launches.
   AppTheme theme = AppTheme.original;
+
+  /// Key of the active skin: a built-in name, `json:<id>` for a bundled JSON
+  /// skin, or `wsz:<path>` for a classic `.wsz` skin loaded by the user.
+  String activeSkinKey = 'original';
+
+  /// Bundled JSON skins loaded from `assets/skins/`.
+  final List<SkinTheme> bundledSkins = [];
+
+  /// Classic `.wsz` skin loaded by the user, if any.
+  SkinTheme? wszSkin;
 
   final List<Track> playlist = [];
   int currentIndex = -1;
@@ -379,12 +395,7 @@ class PlayerController extends ChangeNotifier {
     }
     showEq = _prefs.getBool('showEq') ?? true;
     showPlaylist = _prefs.getBool('showPlaylist') ?? true;
-    final themeName = _prefs.getString('theme');
-    theme = AppTheme.values.firstWhere(
-      (t) => t.name == themeName,
-      orElse: () => AppTheme.original,
-    );
-    Skin.applyTheme(theme);
+    _loadSkinSelection();
     playlistName = _prefs.getString('playlistName') ?? 'PLAYLIST 001';
     history.addAll(
       HistoryStore.decodeHistory(
@@ -1778,13 +1789,120 @@ class PlayerController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void _loadSkinSelection() {
+    final themeName = _prefs.getString('theme');
+    theme = AppTheme.values.firstWhere(
+      (t) => t.name == themeName,
+      orElse: () => AppTheme.original,
+    );
+    activeSkinKey = theme.name;
+    Skin.applyTheme(theme);
+
+    // Restore a previously opened .wsz skin so it stays selectable even when
+    // a built-in theme is currently active.
+    final wszPath = _prefs.getString('wszSkinPath');
+    if (wszPath != null && wszPath.isNotEmpty) {
+      try {
+        wszSkin = loadWszSkinFileSync(wszPath);
+      } catch (e) {
+        debugPrint('Unable to restore .wsz skin "$wszPath": $e');
+        wszSkin = null;
+        _prefs.remove('wszSkinPath');
+      }
+    }
+
+    final skinKey = _prefs.getString('skinKey');
+    if (skinKey == null || skinKey == theme.name) return;
+    final custom = _customSkinByKey(skinKey);
+    if (custom != null) {
+      activeSkinKey = custom.key;
+      Skin.applySkinTheme(custom);
+    } else {
+      _prefs.remove('skinKey');
+    }
+  }
+
+  SkinTheme? _customSkinByKey(String key) {
+    for (final skin in bundledSkins) {
+      if (skin.key == key) return skin;
+    }
+    if (wszSkin?.key == key) return wszSkin;
+    return null;
+  }
+
+  /// Built-in themes followed by bundled JSON skins and the loaded `.wsz`
+  /// skin, in the order used by Alt+S and the Theme menu.
+  List<SkinTheme> get availableThemes => [
+    ...SkinTheme.all,
+    ...bundledSkins,
+    ?wszSkin,
+  ];
+
   /// Restores all panels (Main Player, Equalizer and Playlist Editor).
   void setTheme(AppTheme t) {
-    if (theme == t) return;
+    if (activeSkinKey == t.name && Skin.theme.key == t.name) return;
     theme = t;
+    activeSkinKey = t.name;
     _prefs.setString('theme', t.name);
+    _prefs.remove('skinKey');
     Skin.applyTheme(t);
     notifyListeners();
+  }
+
+  /// Activates a built-in, bundled JSON or `.wsz` theme.
+  void setSkinTheme(SkinTheme t) {
+    final builtIn = t.builtIn;
+    if (builtIn != null) {
+      setTheme(builtIn);
+      return;
+    }
+    if (activeSkinKey == t.key && Skin.theme.key == t.key) return;
+    activeSkinKey = t.key;
+    _prefs.setString('skinKey', t.key);
+    Skin.applySkinTheme(t);
+    notifyListeners();
+  }
+
+  /// Registers a parsed `.wsz` skin, persists its path and activates it.
+  void setWszSkin(SkinTheme skin) {
+    if (skin.isBuiltIn) return;
+    wszSkin = skin;
+    activeSkinKey = skin.key;
+    _prefs.setString('skinKey', skin.key);
+    final path = skin.source;
+    if (path != null && path.isNotEmpty) {
+      _prefs.setString('wszSkinPath', path);
+    }
+    Skin.applySkinTheme(skin);
+    notifyListeners();
+  }
+
+  /// Adds bundled JSON skins (e.g. loaded asynchronously at startup) and
+  /// re-applies the persisted selection if it refers to one of them.
+  void registerBundledSkins(Iterable<SkinTheme> skins) {
+    var added = false;
+    for (final skin in skins) {
+      if (skin.isBuiltIn) continue;
+      if (bundledSkins.any((s) => s.key == skin.key)) continue;
+      bundledSkins.add(skin);
+      added = true;
+    }
+    if (!added) return;
+    final key = _prefs.getString('skinKey');
+    final active = key == null ? null : _customSkinByKey(key);
+    if (active != null && active.key == key) {
+      activeSkinKey = active.key;
+      Skin.applySkinTheme(active);
+    }
+    notifyListeners();
+  }
+
+  /// Cycles through built-in and loaded custom themes (Alt+S).
+  void cycleTheme() {
+    final themes = availableThemes;
+    if (themes.isEmpty) return;
+    final index = themes.indexWhere((t) => t.key == activeSkinKey);
+    setSkinTheme(themes[(index + 1) % themes.length]);
   }
 
   void showAllPanels() {

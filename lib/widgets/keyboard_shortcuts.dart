@@ -113,6 +113,7 @@ class _AppShortcutsState extends State<AppShortcuts> {
             c.togglePlaylistWindow,
         const SingleActivator(LogicalKeyboardKey.keyL, alt: true):
             c.showAllPanels,
+        const SingleActivator(LogicalKeyboardKey.keyS, alt: true): c.cycleTheme,
         const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
             c.seek(c.position - const Duration(seconds: 5)),
         const SingleActivator(LogicalKeyboardKey.arrowRight): () =>

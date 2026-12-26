@@ -10,6 +10,7 @@ import 'app.dart';
 import 'services/background_audio.dart';
 import 'services/window_fit.dart';
 import 'services/window_title.dart';
+import 'skin_loader.dart';
 import 'state/player_controller.dart';
 
 const MethodChannel _windowChannel = MethodChannel('amplayer/window');
@@ -81,7 +82,8 @@ Future<void> main() async {
     ),
   );
   final prefs = await SharedPreferences.getInstance();
-  final controller = PlayerController(prefs);
+  final bundledSkins = await loadBundledSkins(rootBundle);
+  final controller = PlayerController(prefs, bundledSkins: bundledSkins);
   final windowFitter = await _initDesktopWindow(controller);
   if (!kIsWeb && (Platform.isAndroid || Platform.isWindows)) {
     await initBackgroundAudio(controller);
