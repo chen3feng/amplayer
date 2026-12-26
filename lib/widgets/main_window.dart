@@ -7,6 +7,7 @@ import '../utils/format.dart';
 import '../utils/replaygain.dart';
 import 'actions.dart';
 import 'digital_display.dart';
+import 'output_device_dialog.dart';
 import 'skin_icons.dart';
 import 'skin_widgets.dart';
 import 'visualizer.dart';
@@ -141,6 +142,7 @@ class MainWindow extends StatelessWidget {
     const PopupMenuDivider(height: 8),
     skinMenuItem('eq', 'Equalizer', checked: c.showEq),
     skinMenuItem('pl', 'Playlist Editor', checked: c.showPlaylist),
+    skinMenuItem('output_device', 'Output Device...'),
     skinMenuItem('mute', c.muted ? 'Unmute' : 'Mute', checked: c.muted),
     skinMenuItem('time_remaining', 'Time remaining', checked: c.timeRemaining),
     skinMenuItem(
@@ -242,6 +244,9 @@ class MainWindow extends StatelessWidget {
         break;
       case 'pl':
         c.togglePlaylistWindow();
+        break;
+      case 'output_device':
+        await showOutputDeviceDialog(context, c);
         break;
       case 'mute':
         c.toggleMute();
