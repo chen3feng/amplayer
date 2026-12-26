@@ -12,21 +12,39 @@ import 'services/window_fit.dart';
 import 'services/window_title.dart';
 import 'state/player_controller.dart';
 
+const MethodChannel _windowChannel = MethodChannel('amplayer/window');
+
+Future<void> _setWindowAspectRatio(double ratio) async {
+  if (Platform.isMacOS) {
+    // window_manager cannot clear macOS contentAspectRatio, so use the native
+    // runner channel which accepts null to remove the constraint.
+    await _windowChannel.invokeMethod(
+      'setContentAspectRatio',
+      ratio > 0 ? ratio : null,
+    );
+  } else {
+    // window_manager clears the constraint for non-positive values.
+    await windowManager.setAspectRatio(ratio > 0 ? ratio : -1);
+  }
+}
+
 Future<DesktopWindowFitter?> _initDesktopWindow(
   PlayerController controller,
 ) async {
   if (!supportsNativeWindowTitle) return null;
   try {
     await windowManager.ensureInitialized();
-    // Aspect ratio is locked to the visible panel stack, so maximizing or
-    // fullscreening would letterbox the stage; keep the window at its aspect.
+    // Maximizing or fullscreening would letterbox the stage; keep the window
+    // at its fitted size/aspect instead.
     await windowManager.setMaximizable(false);
     final sync = WindowTitleSync(controller, setTitle: windowManager.setTitle);
     await sync.applyCurrent();
     return DesktopWindowFitter(
       readBounds: windowManager.getBounds,
       writeBounds: (bounds) => windowManager.setBounds(bounds),
-      writeAspectRatio: windowManager.setAspectRatio,
+      writeAspectRatio: _setWindowAspectRatio,
+      writeMinimumSize: windowManager.setMinimumSize,
+      writeMaximumSize: windowManager.setMaximumSize,
       isMaximized: windowManager.isMaximized,
       isFullScreen: windowManager.isFullScreen,
     );

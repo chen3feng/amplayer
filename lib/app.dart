@@ -69,16 +69,13 @@ class _PlayerHomeState extends State<PlayerHome> {
     _fittedShowEq = c.showEq;
     _fittedShowPlaylist = c.showPlaylist;
     _fittedContentSize = contentSize;
-    final stageHeight = naturalStageHeight(
-      showEq: c.showEq,
-      showPlaylist: c.showPlaylist,
-    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       fitter.fit(
         contentSize: contentSize,
         stageWidth: kStageWidth,
-        stageHeight: stageHeight,
+        showEq: c.showEq,
+        showPlaylist: c.showPlaylist,
       );
     });
   }
@@ -119,12 +116,48 @@ class _PlayerHomeState extends State<PlayerHome> {
                         // large and legible instead of shrinking to fit height.
                         final useColumns = isAndroid && landscape;
 
-                        // Portrait: scale the stage to the full width and let the
-                        // playlist editor grow to fill the remaining height so the
-                        // skin fills the window edge to edge (no letterboxing).
-                        if (!useColumns &&
-                            !landscape &&
-                            (isAndroid || c.showPlaylist)) {
+                        // Desktop with playlist: the playlist editor absorbs
+                        // any extra height, so dragging the bottom edge only
+                        // grows the playlist and no letterboxing appears.
+                        if (!isAndroid && c.showPlaylist) {
+                          const stageWidth = kStageWidth;
+                          final scale = constraints.maxWidth / stageWidth;
+                          final designHeight = constraints.maxHeight / scale;
+                          final minDesignHeight =
+                              fixedStageHeight(showEq: c.showEq) +
+                              kPlaylistMinHeight;
+                          if (designHeight >= minDesignHeight) {
+                            return SizedBox.expand(
+                              child: FittedBox(
+                                fit: BoxFit.contain,
+                                alignment: Alignment.center,
+                                child: SizedBox(
+                                  width: stageWidth,
+                                  height: designHeight,
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.max,
+                                    children: [
+                                      MainWindow(c: c),
+                                      if (c.showEq) EqualizerWindow(c: c),
+                                      Expanded(
+                                        child: PlaylistWindow(
+                                          c: c,
+                                          expand: true,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            );
+                          }
+                        }
+
+                        // Android portrait: scale the stage to the full width
+                        // and let the playlist editor grow to fill the
+                        // remaining height so the skin fills the window edge
+                        // to edge (no letterboxing).
+                        if (!useColumns && !landscape && isAndroid) {
                           const stageWidth = kStageWidth;
                           // Natural height of the three stacked panels at
                           // design scale; below this the plain contain fit is
