@@ -74,6 +74,19 @@ set_target_properties(${BINARY_NAME}
 # them to the application.
 include(flutter/generated_plugins.cmake)
 
+# tray_manager and hotkey_manager_linux trigger warnings that become errors
+# under the -Werror added by apply_standard_settings on newer Linux toolchains
+# (deprecated app_indicator_new and clang sometimes-uninitialized). Keep them
+# as warnings so release builds succeed without patching the packages.
+foreach(plugin_target tray_manager_plugin hotkey_manager_linux_plugin)
+  if(TARGET ${plugin_target})
+    target_compile_options(${plugin_target} PRIVATE
+      -Wno-error=deprecated-declarations
+      -Wno-error=sometimes-uninitialized)
+  endif()
+endforeach()
+
+
 
 # === Installation ===
 # By default, "installing" just makes a relocatable bundle in the build

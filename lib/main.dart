@@ -8,10 +8,12 @@ import 'package:window_manager/window_manager.dart';
 
 import 'app.dart';
 import 'services/background_audio.dart';
+import 'services/desktop_shell.dart';
 import 'services/window_fit.dart';
 import 'services/window_title.dart';
 import 'skin_loader.dart';
 import 'state/player_controller.dart';
+import 'widgets/actions.dart' show exitApp;
 
 const MethodChannel _windowChannel = MethodChannel('amplayer/window');
 
@@ -87,6 +89,16 @@ Future<void> main() async {
   final windowFitter = await _initDesktopWindow(controller);
   if (!kIsWeb && (Platform.isAndroid || Platform.isWindows)) {
     await initBackgroundAudio(controller);
+  }
+  DesktopShell? desktopShell;
+  if (supportsDesktopShell) {
+    desktopShell = await initDesktopShell(
+      controller,
+      onQuit: () async {
+        await desktopShell?.dispose();
+        exitApp();
+      },
+    );
   }
   runApp(AmplayerApp(controller: controller, windowFitter: windowFitter));
 }

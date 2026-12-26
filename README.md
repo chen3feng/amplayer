@@ -64,6 +64,18 @@ Each release ships packages for every platform:
     panel keys — see [Keyboard shortcuts](#keyboard-shortcuts))
 - **Real audio engine** — [SoLoud](https://pub.dev/packages/flutter_soloud) plays
   WAV, MP3, FLAC, OGG and more on macOS, Windows, Linux and Android.
+- **Supported formats**
+  - SoLoud-native: MP3, WAV, FLAC, OGG Vorbis/Opus.
+  - Pure-Dart AIFF/AIFC decoder (works on every platform): big-endian PCM
+    8/16/24/32-bit, AIFC `sowt` little-endian PCM, `fl32`/`fl64` float and
+    G.711 µ-law/A-law, converted to 16-bit WAV before playback.
+  - Platform decoder (`audio_decoder`): M4A/AAC/ALAC, WMA and MPEG Layer I/II
+    (`.mp1`/`.mp2`). MP1/MP2 support depends on the platform's MPEG audio
+    decoder (verified on macOS/iOS through AVFoundation/AudioToolbox; Linux
+    GStreamer and Windows Media Foundation generally provide MPEG audio
+    decoders; Android depends on the device's MediaExtractor/MediaCodec
+    implementation). If a platform cannot decode a file, playback reports the
+    error instead of crashing.
 - **Equalizer**
   - ON / AUTO toggles, response graph reflecting the current curve
   - **Real 10-band parametric EQ** applied to the audio output (SoLoud global
@@ -187,6 +199,7 @@ lib/
   services/background_audio.dart  Android audio_service handler
   utils/format.dart          duration formatting
   utils/metadata.dart        tag/duration/channel probing (audio_metadata_reader)
+  utils/aiff.dart            pure-Dart AIFF/AIFC parser and WAV decoder
   utils/playlist_io.dart     M3U / PLS parser and writer
   widgets/
     main_window.dart         main player window + volume control
