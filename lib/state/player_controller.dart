@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/track.dart';
 import '../skin.dart';
+import '../utils/aiff.dart';
 import '../utils/eqf.dart';
 import '../utils/format.dart';
 import '../utils/gapless.dart';
@@ -558,22 +559,93 @@ class PlayerController extends ChangeNotifier {
     'flac',
   };
 
+  /// AIFF/AIFC are decoded by the pure-Dart decoder in `utils/aiff.dart`.
+  static const Set<String> _aiffExtensions = {'aif', 'aiff', 'aifc'};
+
+  static String _extOf(String path) =>
+      p.extension(path).toLowerCase().replaceFirst('.', '');
+
+  /// Whether [path] is an AIFF/AIFC file handled by the pure-Dart decoder.
+  static bool isAiff(String path) => _aiffExtensions.contains(_extOf(path));
+
   /// Whether a track must be decoded through the platform codec first.
   ///
-  /// SoLoud has no AAC/ALAC decoder, so M4A and other containers it does not
-  /// understand are converted to WAV before playback.
+  /// SoLoud has no AAC/ALAC/MPEG Layer I/II decoder, so M4A, AAC, ALAC, WMA,
+  /// MP1 and MP2 are converted to WAV before playback. AIFF/AIFC are decoded
+  /// in Dart by [decodeAiffFileToWav], not by the platform codec.
   static bool needsPlatformDecode(String path) {
-    final ext = p.extension(path).toLowerCase().replaceFirst('.', '');
-    return ext.isNotEmpty && !_soloudExtensions.contains(ext);
+    final ext = _extOf(path);
+    return ext.isNotEmpty &&
+        !_soloudExtensions.contains(ext) &&
+        !_aiffExtensions.contains(ext);
+  }
+
+  /// Whether a track must be pre-decoded to WAV before SoLoud can play it,
+  /// either by the pure-Dart AIFF decoder or by the platform decoder.
+  static bool needsPredecode(String path) =>
+      needsPlatformDecode(path) || isAiff(path);
+
+  void _throwIfDecodeCancelled(AudioCancelToken token) {
+    if (token.isCancelled) {
+      throw const AudioDecoderException(
+        'Cancelled',
+        code: AudioDecoderException.cancelledCode,
+      );
+    }
   }
 
   /// Loads a file for SoLoud, converting formats it cannot decode itself
-  /// (M4A/AAC/ALAC, WMA, AIFF, ...) to WAV with the platform decoder.
+  /// (M4A/AAC/ALAC, WMA, MP1/MP2, ...) to WAV with the platform decoder.
+  ///
+  /// AIFF/AIFC files are decoded first by the pure-Dart decoder so they play
+  /// on every platform; unsupported AIFC compression types fall back to the
+  /// platform decoder.
   Future<AudioSource> _loadFileSource(
     Track track, {
     AudioCancelToken? cancelToken,
   }) async {
-    final ext = p.extension(track.path).toLowerCase().replaceFirst('.', '');
+    final ext = _extOf(track.path);
+    if (_aiffExtensions.contains(ext)) {
+      final token = cancelToken ?? AudioCancelToken();
+      if (cancelToken == null) _decodeCancel = token;
+      try {
+        _throwIfDecodeCancelled(token);
+        Uint8List? wav;
+        try {
+          wav = await decodeAiffFileToWav(track.path);
+        } on AiffUnsupportedException catch (e) {
+          // Valid AIFF/AIFC with a compression type the Dart decoder does not
+          // implement (e.g. IMA ADPCM): try the platform decoder instead.
+          debugPrint(
+            'AIFF Dart decode unsupported ($e); trying platform decoder',
+          );
+        }
+        _throwIfDecodeCancelled(token);
+        if (wav != null) {
+          return await _soloud.loadMem(track.path, wav, mode: LoadMode.memory);
+        }
+        final bytes = await File(track.path).readAsBytes();
+        final converted = await AudioDecoder.convertToBytes(
+          bytes,
+          // AVFoundation and other platform decoders know `.aiff`; AIFC is
+          // the same container family, so use that extension for the temp
+          // input file.
+          formatHint: ext == 'aifc' ? 'aiff' : ext,
+          format: AudioFormat.wav,
+          options: const WavOptions(bitDepth: 16),
+          cancelToken: token,
+        );
+        return await _soloud.loadMem(
+          track.path,
+          converted,
+          mode: LoadMode.memory,
+        );
+      } finally {
+        if (cancelToken == null && identical(_decodeCancel, token)) {
+          _decodeCancel = null;
+        }
+      }
+    }
     if (!needsPlatformDecode(track.path)) {
       // Memory mode decodes the whole stream up front to avoid start/seek
       // latency and gaps.
@@ -733,7 +805,7 @@ class PlayerController extends ChangeNotifier {
     _pendingNext = p;
 
     AudioSource? loaded;
-    final needsDecode = !track.isAsset && needsPlatformDecode(track.path);
+    final needsDecode = !track.isAsset && needsPredecode(track.path);
     final decodeToken = needsDecode ? AudioCancelToken() : null;
     p.cancelToken = decodeToken;
     try {

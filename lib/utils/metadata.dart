@@ -5,8 +5,10 @@ import 'dart:math' show min;
 import 'dart:typed_data';
 
 import 'package:audio_metadata_reader/audio_metadata_reader.dart';
+import 'package:path/path.dart' as p;
 
 import '../models/track.dart';
+import 'aiff.dart';
 import 'gapless.dart';
 import 'replaygain.dart';
 import 'text_encoding.dart';
@@ -75,34 +77,53 @@ TrackMetadata? _probeSync(String path) {
     // Ignore.
   }
 
+  final ext = p.extension(path).toLowerCase();
+
   // audio_metadata_reader only reports an MP3 duration when a TLEN/APE tag
   // carries one, and misses plain CBR/VBR files that have an ID3v2 tag.
   // Probe the MPEG frames directly so every track shows its length before it
-  // is played. Also read encoder delay/padding metadata so playback can trim
-  // MP3 encoder delay and trailing padding.
+  // is played. This also covers MPEG Layer I/II (`.mp1`/`.mp2`). Read encoder
+  // delay/padding metadata for MP3 so playback can trim MP3 encoder delay and
+  // trailing padding.
   GaplessInfo? gapless;
-  if (path.toLowerCase().endsWith('.mp3')) {
-    Uint8List? mp3Data;
+  if (ext == '.mp3' || ext == '.mp1' || ext == '.mp2') {
+    Uint8List? mpegData;
     try {
-      mp3Data = file.readAsBytesSync();
-      gapless = parseMp3Gapless(mp3Data);
+      mpegData = file.readAsBytesSync();
+      if (ext == '.mp3') gapless = parseMp3Gapless(mpegData);
     } catch (_) {
       // Ignore malformed streams/tags.
     }
     try {
-      final mp3 = _probeMp3(file, mp3Data);
-      if (mp3 != null) {
-        duration = mp3.duration;
-        bitrate = mp3.bitrate;
-        sampleRate = mp3.sampleRate;
-        channels ??= mp3.channels;
+      final mpeg = _probeMpegAudio(file, mpegData);
+      if (mpeg != null) {
+        duration = mpeg.duration;
+        bitrate = mpeg.bitrate;
+        sampleRate = mpeg.sampleRate;
+        channels ??= mpeg.channels;
       }
     } catch (_) {
       // Ignore malformed streams.
     }
-    if (gapless != null && duration != null) {
+    if (ext == '.mp3' && gapless != null && duration != null) {
       final trimmed = gapless.contentDuration(duration);
       if (trimmed > Duration.zero) duration = trimmed;
+    }
+  }
+
+  // AIFF/AIFC: read the COMM/SSND headers directly for stream properties.
+  // audio_metadata_reader parses AIFF tags and duration, but not channels or
+  // bit depth, and treats compressed AIFC samples as PCM for the bitrate.
+  if (ext == '.aif' || ext == '.aiff' || ext == '.aifc') {
+    try {
+      final info = readAiffInfo(file);
+      sampleRate = info.sampleRate;
+      channels = info.channels;
+      bitDepth = info.bitsPerSample;
+      if (info.bitrateKbps > 0) bitrate = info.bitrateKbps;
+      if (info.duration > Duration.zero) duration = info.duration;
+    } catch (_) {
+      // Malformed AIFF: keep whatever audio_metadata_reader found.
     }
   }
 
@@ -741,7 +762,15 @@ int? _probeChannels(File file) {
       return null;
     }
 
-    // MP3: skip an ID3v2 tag, then read the channel mode of the first frame.
+    // AIFF/AIFC is parsed by the dedicated header reader in _probeSync;
+    // do not fall through to the MPEG scan below.
+    if (_ascii(head, 0, 4) == 'FORM' &&
+        (_ascii(head, 8, 4) == 'AIFF' || _ascii(head, 8, 4) == 'AIFC')) {
+      return null;
+    }
+
+    // MPEG audio (MP1/MP2/MP3): skip an ID3v2 tag, then read the channel
+    // mode of the first frame.
     var off = 0;
     if (_ascii(head, 0, 3) == 'ID3' && head.length >= 10) {
       final size = ((head[6] & 0x7F) << 21) |
@@ -752,20 +781,8 @@ int? _probeChannels(File file) {
       if ((head[5] & 0x10) != 0) off += 10; // footer
     }
     for (var i = off; i + 4 <= head.length; i++) {
-      if (head[i] != 0xFF || (head[i + 1] & 0xE0) != 0xE0) continue;
-      final version = (head[i + 1] >> 3) & 3; // 0=2.5, 2=2, 3=1; 1 reserved
-      final layer = (head[i + 1] >> 1) & 3; // 0 reserved
-      final bitrateIdx = (head[i + 2] >> 4) & 0xF;
-      final srIdx = (head[i + 2] >> 2) & 3;
-      if (version == 1 ||
-          layer == 0 ||
-          bitrateIdx == 0 ||
-          bitrateIdx == 15 ||
-          srIdx == 3) {
-        continue;
-      }
-      final mode = (head[i + 3] >> 6) & 3;
-      return mode == 3 ? 1 : 2;
+      final h = _parseMpegHeader(head, i);
+      if (h != null) return h.channels;
     }
     return null;
   } catch (_) {
@@ -830,11 +847,11 @@ int? _probeBitDepth(File file) {
 }
 
 // ---------------------------------------------------------------------------
-// MP3 frame probe (duration / bitrate / sample rate / channels)
+// MPEG frame probe (duration / bitrate / sample rate / channels)
 // ---------------------------------------------------------------------------
 
-class _Mp3Info {
-  const _Mp3Info({
+class _MpegInfo {
+  const _MpegInfo({
     required this.duration,
     required this.bitrate,
     required this.sampleRate,
@@ -847,8 +864,8 @@ class _Mp3Info {
   final int channels;
 }
 
-class _Mp3Header {
-  const _Mp3Header({
+class _MpegHeader {
+  const _MpegHeader({
     required this.version,
     required this.layer,
     required this.bitrate,
@@ -890,7 +907,7 @@ const List<int> _mp3BitratesV2L23 = [
 ];
 const List<int> _mp3SampleRatesV1 = [44100, 48000, 32000];
 
-_Mp3Header? _parseMp3Header(Uint8List b, int o) {
+_MpegHeader? _parseMpegHeader(Uint8List b, int o) {
   if (o < 0 || o + 4 > b.length) return null;
   final w = (b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3];
   // 11-bit frame sync.
@@ -951,7 +968,7 @@ _Mp3Header? _parseMp3Header(Uint8List b, int o) {
     samplesPerFrame = version == 1 ? 1152 : 576;
   }
 
-  return _Mp3Header(
+  return _MpegHeader(
     version: version,
     layer: layer,
     bitrate: bitrate,
@@ -962,26 +979,26 @@ _Mp3Header? _parseMp3Header(Uint8List b, int o) {
   );
 }
 
-bool _mp3Compatible(_Mp3Header a, _Mp3Header b) =>
+bool _mpegCompatible(_MpegHeader a, _MpegHeader b) =>
     a.version == b.version && a.layer == b.layer && a.sampleRate == b.sampleRate;
 
 /// Finds the next plausible MPEG frame at or after [from].
-int? _findMp3Frame(
+int? _findMpegFrame(
   Uint8List data,
   int from,
   int end, {
-  _Mp3Header? like,
+  _MpegHeader? like,
   int maxScan = 1 << 20,
 }) {
   final limit = min(end, from + maxScan);
   for (var i = from; i + 4 <= limit; i++) {
-    final h = _parseMp3Header(data, i);
+    final h = _parseMpegHeader(data, i);
     if (h == null) continue;
-    if (like != null && !_mp3Compatible(h, like)) continue;
+    if (like != null && !_mpegCompatible(h, like)) continue;
     final next = i + h.frameLength;
     if (next + 4 <= end) {
-      final h2 = _parseMp3Header(data, next);
-      if (h2 == null || !_mp3Compatible(h, h2)) continue;
+      final h2 = _parseMpegHeader(data, next);
+      if (h2 == null || !_mpegCompatible(h, h2)) continue;
     } else if (next > end + 2) {
       // Truncated frame that cannot be the last one.
       continue;
@@ -991,7 +1008,7 @@ int? _findMp3Frame(
   return null;
 }
 
-_Mp3Info? _probeMp3(File file, [Uint8List? bytes]) {
+_MpegInfo? _probeMpegAudio(File file, [Uint8List? bytes]) {
   final data = bytes ?? file.readAsBytesSync();
   if (data.length < 4) return null;
 
@@ -1017,9 +1034,9 @@ _Mp3Info? _probeMp3(File file, [Uint8List? bytes]) {
     end -= 128;
   }
 
-  final first = _findMp3Frame(data, start, end);
+  final first = _findMpegFrame(data, start, end);
   if (first == null) return null;
-  final firstHeader = _parseMp3Header(data, first)!;
+  final firstHeader = _parseMpegHeader(data, first)!;
 
   // Xing / Info header in the first frame gives exact frame count (VBR).
   if (firstHeader.layer == 3) {
@@ -1045,7 +1062,7 @@ _Mp3Info? _probeMp3(File file, [Uint8List? bytes]) {
             final kbps = (bytes != null && bytes > 0)
                 ? (bytes * 8 / secs / 1000).round()
                 : firstHeader.bitrate ~/ 1000;
-            return _Mp3Info(
+            return _MpegInfo(
               duration: Duration(milliseconds: (secs * 1000).round()),
               bitrate: kbps,
               sampleRate: firstHeader.sampleRate,
@@ -1062,9 +1079,9 @@ _Mp3Info? _probeMp3(File file, [Uint8List? bytes]) {
   var totalSamples = 0;
   var totalBytes = 0;
   while (pos + 4 <= end) {
-    var h = _parseMp3Header(data, pos);
-    if (h == null || !_mp3Compatible(h, firstHeader)) {
-      final next = _findMp3Frame(
+    var h = _parseMpegHeader(data, pos);
+    if (h == null || !_mpegCompatible(h, firstHeader)) {
+      final next = _findMpegFrame(
         data,
         pos + 1,
         end,
@@ -1073,7 +1090,7 @@ _Mp3Info? _probeMp3(File file, [Uint8List? bytes]) {
       );
       if (next == null) break;
       pos = next;
-      h = _parseMp3Header(data, pos);
+      h = _parseMpegHeader(data, pos);
       if (h == null) break;
     }
     totalSamples += h.samplesPerFrame;
@@ -1083,7 +1100,7 @@ _Mp3Info? _probeMp3(File file, [Uint8List? bytes]) {
   if (totalSamples <= 0) return null;
   final secs = totalSamples / firstHeader.sampleRate;
   final kbps = secs > 0 ? (totalBytes * 8 / secs / 1000).round() : 0;
-  return _Mp3Info(
+  return _MpegInfo(
     duration: Duration(milliseconds: (secs * 1000).round()),
     bitrate: kbps > 0 ? kbps : firstHeader.bitrate ~/ 1000,
     sampleRate: firstHeader.sampleRate,
