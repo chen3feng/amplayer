@@ -8,10 +8,12 @@ import 'package:window_manager/window_manager.dart';
 
 import 'app.dart';
 import 'services/background_audio.dart';
+import 'services/desktop_shell.dart';
 import 'services/media_keys.dart';
 import 'services/window_fit.dart';
 import 'services/window_title.dart';
 import 'state/player_controller.dart';
+import 'widgets/actions.dart' show exitApp;
 
 const MethodChannel _windowChannel = MethodChannel('amplayer/window');
 
@@ -89,6 +91,16 @@ Future<void> main() async {
   } else {
     // macOS Control Center / media keys and Linux MPRIS.
     await initMediaKeys(controller);
+  }
+  DesktopShell? desktopShell;
+  if (supportsDesktopShell) {
+    desktopShell = await initDesktopShell(
+      controller,
+      onQuit: () async {
+        await desktopShell?.dispose();
+        exitApp();
+      },
+    );
   }
   runApp(AmplayerApp(controller: controller, windowFitter: windowFitter));
 }
