@@ -222,6 +222,12 @@ class VisualizerPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (palette.spectrumBackground.a > 0) {
+      canvas.drawRect(
+        Offset.zero & size,
+        Paint()..color = palette.spectrumBackground,
+      );
+    }
     switch (mode) {
       case VisualizerMode.bars:
         _paintBars(canvas, size);

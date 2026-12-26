@@ -9,7 +9,9 @@ with crisp vector graphics and anti-aliased typography. The default **Original**
 theme recalls the classic Winamp look — indigo panels, hard-edged beveled steel
 buttons, a green LCD and gold faders — with switchable **Bento** (dark graphite,
 silver buttons, blue accents) and **Modern** (silver panels, blue LCD, orange
-accents and rounded controls) themes in the main menu.
+accents and rounded controls) themes in the main menu. Bundled JSON skins
+(`assets/skins/*.json`) and classic `.wsz` skins (`pledit.txt` / `viscolor.txt`)
+can recolour the vector UI too.
 
 ## Download
 
@@ -39,8 +41,13 @@ Each release ships packages for every platform:
   blue LCD, orange accents and rounded modern controls. Each theme pairs a
   palette with its own surface style. The corner logo is a miniature of the
   app icon: a gold badge holding a dark vinyl record with a gold play triangle.
-  Pick a theme from the main menu (W → Theme);
-  the choice is persisted. The main window title bar is branded **AMPLAYER**.
+  Pick a theme from the main menu (W → Theme) or cycle with `Alt+S`;
+  the choice is persisted. **JSON skins** in `assets/skins/*.json` (palettes or
+  token overrides on a built-in base) load alongside the built-ins, and
+  **W → Open skin (.wsz)...** reads `pledit.txt` + `viscolor.txt` from a classic
+  `.wsz` archive to recolour the playlist and visualizer (no bitmap skinning;
+  see [docs/skins.md](docs/skins.md)). The main window title bar is branded
+  **AMPLAYER**.
 - **Main Player**
   - Seven-segment elapsed-time display
   - Track title with duration and real bitrate / mono-stereo / sample-rate line
@@ -127,7 +134,6 @@ Each release ships packages for every platform:
 | `L` | Open files and play |
 | `Shift+L` | Add directory (adds every audio file recursively, skipping duplicates) |
 | `J` | Jump to track |
-| `Alt+S` | Cycle theme (Original / Bento / Modern) |
 | `1`–`0` (equalizer focused) | Raise EQ band 1–10 by 1 dB |
 | `Q`–`P` (equalizer focused) | Lower EQ band 1–10 by 1 dB |
 | `` ` `` / `Tab` (equalizer focused) | Raise / lower preamp by 1 dB |
@@ -144,6 +150,7 @@ Each release ships packages for every platform:
 | `Delete` | Remove selected tracks |
 | `Alt+E` / `Alt+G` / `Alt+L` | Toggle Equalizer / Playlist / show all panels |
 | `Ctrl/Cmd+Shift+1/2/3` | Sort by title / file name / file path |
+| `Alt+S` | Cycle themes (built-ins + loaded JSON / `.wsz` skins) |
 | `F1` | Show the shortcut list |
 
 Shortcuts are suspended while typing in the playlist filter or a dialog field.
@@ -185,6 +192,7 @@ lib/
   main.dart                  entry point (initializes Android media session)
   app.dart                   app theme + adaptive scaling stage
   skin.dart                  theme palettes/styles (Original, Bento, Modern), bevels, text
+  skin_loader.dart           JSON skin parser + classic .wsz (pledit/viscolor) loader
   models/track.dart          track model + metadata fields
   state/player_controller.dart  SoLoud playback, real EQ, playlist, persistence
   state/spectrum_data.dart   FFT bins -> log-spaced visualizer bars
@@ -204,6 +212,7 @@ lib/
     actions.dart             file pickers, playlist import/export, dialogs
 assets/
   demo_retro.wav             built-in demo loop
+  skins/                     bundled JSON colour skins (see docs/skins.md)
   fonts/                     Barlow Semi Condensed (OFL)
 ```
 

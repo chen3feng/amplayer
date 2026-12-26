@@ -365,10 +365,11 @@ PopupMenuItem<String> skinMenuItem(
   String label, {
   bool checked = false,
   bool enabled = true,
+  double height = 34,
 }) {
   return PopupMenuItem<String>(
     value: value,
-    height: 34,
+    height: height,
     enabled: enabled,
     padding: const EdgeInsets.symmetric(horizontal: 12),
     child: Row(

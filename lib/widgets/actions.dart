@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 
 import '../models/track.dart';
 import '../skin.dart';
+import '../skin_loader.dart';
 import '../state/player_controller.dart';
 import '../utils/eqf.dart';
 import '../utils/file_info.dart';
@@ -127,6 +128,55 @@ Future<void> openPlaylistFile(BuildContext context, PlayerController c) async {
     c.addEntries(existing);
   } catch (e) {
     debugPrint('Open playlist error: $e');
+  }
+}
+
+/// Opens a classic Winamp `.wsz` skin and applies its `pledit.txt` /
+/// `viscolor.txt` colours to the vector skin. Malformed files show an error
+/// dialog instead of throwing.
+Future<void> openWszSkin(BuildContext context, PlayerController c) async {
+  final PlatformFile picked;
+  try {
+    final files = await FilePicker.pickFiles(
+      dialogTitle: 'Open Winamp skin (.wsz)',
+      type: FileType.any,
+    );
+    if (files.isEmpty) return;
+    picked = files.first;
+  } catch (e) {
+    debugPrint('Open skin picker error: $e');
+    return;
+  }
+  final path = picked.path;
+  final Uint8List bytes;
+  try {
+    bytes = await picked.readAsBytes();
+  } catch (e) {
+    if (context.mounted) {
+      await showMessageDialog(
+        context,
+        title: 'SKIN ERROR',
+        message: 'Unable to read the selected skin file: $e',
+      );
+    }
+    return;
+  }
+  final skinPath = (path != null && path.isNotEmpty) ? path : picked.name;
+  try {
+    final skin = parseWszSkin(bytes, path: skinPath);
+    c.setWszSkin(skin);
+  } on SkinFormatException catch (e) {
+    if (context.mounted) {
+      await showMessageDialog(context, title: 'SKIN ERROR', message: e.message);
+    }
+  } catch (e) {
+    if (context.mounted) {
+      await showMessageDialog(
+        context,
+        title: 'SKIN ERROR',
+        message: 'Unable to load the skin: $e',
+      );
+    }
   }
 }
 
@@ -2273,7 +2323,7 @@ const List<(String, String)> _shortcutHelp = [
   ('Alt+E', 'Toggle Equalizer'),
   ('Alt+G', 'Toggle Playlist Editor'),
   ('Alt+L', 'Show all panels'),
-  ('Alt+S', 'Cycle theme (Original / Bento / Modern)'),
+  ('Alt+S', 'Cycle theme (built-ins + custom skins)'),
   ('EQ focused: 1–0', 'Raise EQ band 1–10 by 1 dB'),
   ('EQ focused: Q–P', 'Lower EQ band 1–10 by 1 dB'),
   ('EQ focused: `', 'Raise preamp by 1 dB'),
