@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/track.dart';
 import '../skin.dart';
+import '../utils/format.dart';
 import '../utils/metadata.dart';
 import 'spectrum_data.dart';
 
@@ -194,6 +195,14 @@ class PlayerController extends ChangeNotifier {
       (currentIndex >= 0 && currentIndex < playlist.length)
       ? playlist[currentIndex]
       : null;
+
+  /// Playback state: playing, paused (a source is loaded but not playing) or
+  /// stopped (no source loaded).
+  PlaybackStatus get playbackStatus {
+    if (playing) return PlaybackStatus.playing;
+    if (_hasSource) return PlaybackStatus.paused;
+    return PlaybackStatus.stopped;
+  }
 
   String get infoLine {
     final t = currentTrack;
