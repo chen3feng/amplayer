@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:amplayer/app.dart';
 import 'package:amplayer/models/track.dart';
+import 'package:amplayer/services/window_title.dart';
 import 'package:amplayer/skin.dart';
 import 'package:amplayer/state/player_controller.dart';
 import 'package:amplayer/state/spectrum_data.dart';
@@ -99,6 +100,110 @@ void main() {
     expect(fmtDuration(const Duration(seconds: 0)), '0:00');
     expect(fmtDuration(const Duration(minutes: 2, seconds: 11)), '2:11');
     expect(fmtDuration(const Duration(minutes: 7, seconds: 5)), '7:05');
+  });
+
+  test('formatWindowTitle formats Winamp-style titles', () {
+    expect(
+      formatWindowTitle(trackTitle: null, status: PlaybackStatus.stopped),
+      'amplayer',
+    );
+    expect(
+      formatWindowTitle(trackTitle: '', status: PlaybackStatus.playing),
+      'amplayer',
+    );
+    expect(
+      formatWindowTitle(
+        trackTitle: 'Artist - Title',
+        status: PlaybackStatus.playing,
+      ),
+      'Artist - Title - amplayer',
+    );
+    expect(
+      formatWindowTitle(
+        trackTitle: 'Artist - Title',
+        status: PlaybackStatus.paused,
+      ),
+      'Artist - Title [Paused] - amplayer',
+    );
+    expect(
+      formatWindowTitle(
+        trackTitle: 'Artist - Title',
+        status: PlaybackStatus.stopped,
+      ),
+      'Artist - Title [Stopped] - amplayer',
+    );
+    expect(
+      formatWindowTitle(
+        trackTitle: 'untitled track',
+        status: PlaybackStatus.playing,
+      ),
+      'untitled track - amplayer',
+    );
+  });
+
+  test('playbackStatus tracks playing, paused and stopped', () async {
+    final c = await _testController();
+    expect(c.playbackStatus, PlaybackStatus.stopped);
+    await c.playIndex(0);
+    expect(c.playbackStatus, PlaybackStatus.playing);
+    await c.pause();
+    expect(c.playbackStatus, PlaybackStatus.paused);
+    await c.stop();
+    expect(c.playbackStatus, PlaybackStatus.stopped);
+  });
+
+  test('WindowTitleSync updates the title only when it changes', () async {
+    final c = await _testController();
+    final titles = <String>[];
+    final sync = WindowTitleSync(
+      c,
+      setTitle: (title) async => titles.add(title),
+    );
+    addTearDown(sync.dispose);
+
+    await sync.applyCurrent();
+    expect(titles, ['amplayer - Retro Synth Demo [Stopped] - amplayer']);
+
+    // Unrelated controller notifications (position, volume, filters) must not
+    // reach the native window manager.
+    c.setVolume(0.5);
+    c.setFilter('retro');
+    await Future<void>.delayed(Duration.zero);
+    expect(titles.length, 1);
+
+    await c.playIndex(0);
+    await Future<void>.delayed(Duration.zero);
+    expect(titles.last, 'amplayer - Retro Synth Demo - amplayer');
+
+    // Pausing twice is a single title change.
+    await c.pause();
+    await c.pause();
+    await Future<void>.delayed(Duration.zero);
+    expect(titles.last, 'amplayer - Retro Synth Demo [Paused] - amplayer');
+
+    await c.stop();
+    await Future<void>.delayed(Duration.zero);
+    expect(titles.last, 'amplayer - Retro Synth Demo [Stopped] - amplayer');
+    expect(titles.length, 4);
+
+    // No current track falls back to the plain app name.
+    c.clearPlaylist();
+    await Future<void>.delayed(Duration.zero);
+    expect(titles.last, 'amplayer');
+  });
+
+  test('WindowTitleSync swallows platform channel errors', () async {
+    final c = await _testController();
+    final sync = WindowTitleSync(
+      c,
+      setTitle: (_) async => throw MissingPluginException('no window manager'),
+    );
+    addTearDown(sync.dispose);
+    await sync.applyCurrent();
+    await c.playIndex(0);
+    await Future<void>.delayed(Duration.zero);
+    await c.stop();
+    await Future<void>.delayed(Duration.zero);
   });
 
   test('Equalizer presets update bands and auto preamp', () async {
@@ -260,6 +365,14 @@ void main() {
     expect(find.text('About amplayer'), findsOneWidget);
     expect(find.text('Media Library'), findsOneWidget);
     expect(find.text('Add dir...'), findsOneWidget);
+    expect(find.text('File info...'), findsOneWidget);
+    expect(find.text('Time remaining'), findsOneWidget);
+    expect(find.text('Stop after current'), findsOneWidget);
+    expect(find.text('Stop with fadeout'), findsOneWidget);
+    expect(find.text('Jump to time...'), findsOneWidget);
+    expect(find.text('History...'), findsOneWidget);
+    expect(find.text('Bookmarks...'), findsOneWidget);
+    expect(find.text('Bookmark current track'), findsOneWidget);
 
     expect(c.showEq, isTrue);
     await tester.tap(find.text('Equalizer'));

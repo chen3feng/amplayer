@@ -6,9 +6,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
+import '../models/track.dart';
 import '../skin.dart';
 import '../state/player_controller.dart';
+import '../utils/eqf.dart';
+import '../utils/file_info.dart';
 import '../utils/format.dart';
+import '../utils/history_store.dart';
 import '../utils/playlist_io.dart';
 import '../utils/text_encoding.dart';
 import 'skin_icons.dart';
@@ -100,6 +104,73 @@ Future<void> exportPlaylistFile(PlayerController c, {bool pls = false}) async {
     );
   } catch (e) {
     debugPrint('Export playlist error: $e');
+  }
+}
+
+/// Imports a Winamp `.eqf` preset file and applies its first preset.
+Future<void> importEqfFile(BuildContext context, PlayerController c) async {
+  try {
+    final files = await FilePicker.pickFiles(
+      dialogTitle: 'Import EQ preset (.eqf)',
+      type: FileType.any,
+    );
+    if (files.isEmpty) return;
+    final path = files.first.path;
+    if (path == null || path.isEmpty) return;
+    final bytes = await File(path).readAsBytes();
+    final presets = parseEqf(bytes);
+    if (presets.isEmpty) {
+      if (context.mounted) {
+        await showMessageDialog(
+          context,
+          title: 'EQ PRESET',
+          message: 'The file contains no presets.',
+        );
+      }
+      return;
+    }
+    var preset = presets.first;
+    if (preset.name.trim().isEmpty) {
+      preset = EqfPreset(
+        p.basenameWithoutExtension(path),
+        preset.bands,
+        preset.preamp,
+      );
+    }
+    c.applyEqfPreset(preset);
+  } catch (e) {
+    debugPrint('Import EQ preset error: $e');
+    if (context.mounted) {
+      await showMessageDialog(
+        context,
+        title: 'EQ PRESET',
+        message: 'Cannot load this .eqf file.',
+      );
+    }
+  }
+}
+
+/// Exports the current equalizer bands and preamp as a Winamp `.eqf` file.
+Future<void> exportEqfFile(PlayerController c) async {
+  try {
+    final name = c.eqPresetName.trim().isEmpty
+        ? 'Custom'
+        : c.eqPresetName.trim();
+    final safe = name
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
+        .replaceAll(RegExp(r'^_+|_+$'), '');
+    final bytes = buildEqf([
+      EqfPreset(name, List<double>.from(c.eqBands), c.preamp),
+    ]);
+    await FilePicker.saveFile(
+      dialogTitle: 'Export EQ preset',
+      fileName: '${safe.isEmpty ? 'preset' : safe}.eqf',
+      bytes: bytes,
+      mimeType: 'application/octet-stream',
+    );
+  } catch (e) {
+    debugPrint('Export EQ preset error: $e');
   }
 }
 
@@ -266,6 +337,539 @@ Future<void> showMediaLibrary(BuildContext context, PlayerController c) {
       ),
     ),
   );
+}
+
+/// Skinned read-only "File info" dialog (Winamp Alt+3).
+Future<void> showFileInfoDialog(BuildContext context, PlayerController c) {
+  final track = c.currentTrack;
+  return showDialog<void>(
+    context: context,
+    barrierColor: const Color(0xAA000000),
+    builder: (ctx) => _FileInfoDialog(track: track),
+  );
+}
+
+String _orDash(String? s) {
+  final v = s?.trim();
+  return (v == null || v.isEmpty) ? '—' : v;
+}
+
+class _FileInfoDialog extends StatefulWidget {
+  final Track? track;
+
+  const _FileInfoDialog({required this.track});
+
+  @override
+  State<_FileInfoDialog> createState() => _FileInfoDialogState();
+}
+
+class _FileInfoDialogState extends State<_FileInfoDialog> {
+  Future<int?>? _sizeFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    final t = widget.track;
+    _sizeFuture = t == null ? null : _probeFileSize(t);
+  }
+
+  Future<int?> _probeFileSize(Track t) async {
+    try {
+      if (t.isAsset) {
+        final data = await rootBundle.load(t.path);
+        return data.lengthInBytes;
+      }
+      final file = File(t.path);
+      if (!await file.exists()) return null;
+      return await file.length();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Widget _row(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 112,
+            child: Text(
+              label,
+              style: TextStyle(
+                fontFamily: 'BarlowSemiCondensed',
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: Skin.textDim,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              style: TextStyle(
+                fontFamily: 'BarlowSemiCondensed',
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+                color: Skin.textLight,
+                height: 1.2,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = widget.track;
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      insetPadding: const EdgeInsets.all(20),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 520, maxHeight: 600),
+        child: WinampWindow(
+          title: 'FILE INFO',
+          showGrip: true,
+          leading: [
+            Padding(
+              padding: const EdgeInsets.only(right: 2),
+              child: SkinButton(
+                width: 26,
+                height: 26,
+                child: const SkinIcon(SkinIconType.window, size: 14),
+              ),
+            ),
+          ],
+          trailing: [
+            titleButton(
+              SkinIconType.close,
+              () => Navigator.of(context).pop(),
+              tooltip: 'Close',
+            ),
+          ],
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  constraints: const BoxConstraints(maxHeight: 440),
+                  decoration: insetDecoration(color: Skin.insetFill),
+                  clipBehavior: Clip.antiAlias,
+                  child: t == null
+                      ? SizedBox(
+                          height: 80,
+                          child: Center(
+                            child: Text(
+                              'No track loaded',
+                              style: TextStyle(
+                                fontFamily: 'BarlowSemiCondensed',
+                                fontSize: 16,
+                                color: Skin.textDim,
+                              ),
+                            ),
+                          ),
+                        )
+                      : SingleChildScrollView(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 8,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _row('Title', _orDash(t.title)),
+                              _row('Artist', _orDash(t.artist)),
+                              _row('Album', _orDash(t.album)),
+                              _row('Genre', _orDash(t.genre)),
+                              _row('Year', t.year?.toString() ?? '—'),
+                              _row('Format', fmtFileFormat(t.path)),
+                              _row('Bitrate', fmtBitrate(t.bitrate)),
+                              _row('Sample rate', fmtSampleRate(t.sampleRate)),
+                              _row('Channels', fmtChannels(t.channels)),
+                              _row('Bit depth', fmtBitDepth(t.bitDepth)),
+                              _row(
+                                'Duration',
+                                (t.duration == null ||
+                                        t.duration! <= Duration.zero)
+                                    ? '—'
+                                    : fmtDuration(t.duration),
+                              ),
+                              FutureBuilder<int?>(
+                                future: _sizeFuture,
+                                builder: (_, snap) => _row(
+                                  'File size',
+                                  snap.hasData
+                                      ? fmtFileSize(snap.data!)
+                                      : '—',
+                                ),
+                              ),
+                              _row('Path', _orDash(t.path)),
+                            ],
+                          ),
+                        ),
+                ),
+                const SizedBox(height: 8),
+                SkinButton(
+                  width: 80,
+                  height: 30,
+                  onTap: () => Navigator.of(context).pop(),
+                  child: Text('Close', style: SkinText.button(14)),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Small skin-styled message dialog used for EQ import errors.
+Future<void> showMessageDialog(
+  BuildContext context, {
+  required String title,
+  required String message,
+}) {
+  return showDialog<void>(
+    context: context,
+    barrierColor: const Color(0xAA000000),
+    builder: (ctx) => Dialog(
+      backgroundColor: Colors.transparent,
+      insetPadding: const EdgeInsets.all(20),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: WinampWindow(
+          title: title,
+          leading: [
+            Padding(
+              padding: const EdgeInsets.only(right: 2),
+              child: SkinButton(
+                width: 26,
+                height: 26,
+                child: const SkinIcon(SkinIconType.window, size: 14),
+              ),
+            ),
+          ],
+          trailing: [
+            titleButton(
+              SkinIconType.close,
+              () => Navigator.of(ctx).pop(),
+              tooltip: 'Close',
+            ),
+          ],
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: double.infinity,
+                  decoration: insetDecoration(color: Skin.insetFill),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 10,
+                  ),
+                  child: Text(
+                    message,
+                    style: TextStyle(
+                      fontFamily: 'BarlowSemiCondensed',
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      color: Skin.textLight,
+                      height: 1.3,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                SkinButton(
+                  width: 100,
+                  height: 30,
+                  onTap: () => Navigator.of(ctx).pop(),
+                  child: Text('Close', style: SkinText.button(14)),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Skinned dialog that saves the current EQ settings as a named user preset.
+Future<void> showSaveEqPresetDialog(BuildContext context, PlayerController c) {
+  return showDialog<void>(
+    context: context,
+    barrierColor: const Color(0xAA000000),
+    builder: (ctx) => _SaveEqPresetDialog(c: c),
+  );
+}
+
+class _SaveEqPresetDialog extends StatefulWidget {
+  final PlayerController c;
+
+  const _SaveEqPresetDialog({required this.c});
+
+  @override
+  State<_SaveEqPresetDialog> createState() => _SaveEqPresetDialogState();
+}
+
+class _SaveEqPresetDialogState extends State<_SaveEqPresetDialog> {
+  final TextEditingController _nameCtrl = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    final name = _nameCtrl.text.trim();
+    if (name.isEmpty) {
+      setState(() => _error = 'Enter a preset name');
+      return;
+    }
+    widget.c.saveUserPreset(name);
+    Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      insetPadding: const EdgeInsets.all(20),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 440),
+        child: WinampWindow(
+          title: 'SAVE PRESET',
+          leading: [
+            Padding(
+              padding: const EdgeInsets.only(right: 2),
+              child: SkinButton(
+                width: 26,
+                height: 26,
+                child: const SkinIcon(SkinIconType.window, size: 14),
+              ),
+            ),
+          ],
+          trailing: [
+            titleButton(
+              SkinIconType.close,
+              () => Navigator.of(context).pop(),
+              tooltip: 'Close',
+            ),
+          ],
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  height: 30,
+                  decoration: insetDecoration(color: Skin.insetFill),
+                  alignment: Alignment.centerLeft,
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: TextField(
+                    controller: _nameCtrl,
+                    autofocus: true,
+                    onChanged: (_) {
+                      if (_error != null) setState(() => _error = null);
+                    },
+                    onSubmitted: (_) => _save(),
+                    style: TextStyle(
+                      fontFamily: 'BarlowSemiCondensed',
+                      fontSize: 16,
+                      fontWeight: FontWeight.w500,
+                      color: Skin.textLight,
+                      height: 1.1,
+                    ),
+                    cursorColor: Skin.textLight,
+                    cursorWidth: 1.5,
+                    decoration: InputDecoration(
+                      isCollapsed: true,
+                      border: InputBorder.none,
+                      hintText: 'Preset name',
+                      hintStyle: TextStyle(
+                        fontFamily: 'BarlowSemiCondensed',
+                        fontSize: 15,
+                        color: Skin.hintColor,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ),
+                if (_error != null) ...[
+                  const SizedBox(height: 6),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      _error!,
+                      style: TextStyle(
+                        fontFamily: 'BarlowSemiCondensed',
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: Skin.red,
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    const Spacer(),
+                    SkinButton(
+                      width: 80,
+                      height: 30,
+                      onTap: () => Navigator.of(context).pop(),
+                      child: Text('Cancel', style: SkinText.button(14)),
+                    ),
+                    const SizedBox(width: 8),
+                    SkinButton(
+                      width: 80,
+                      height: 30,
+                      onTap: _save,
+                      child: Text('Save', style: SkinText.button(14)),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Skinned dialog for deleting user equalizer presets.
+Future<void> showDeleteEqPresetDialog(BuildContext context, PlayerController c) {
+  return showDialog<void>(
+    context: context,
+    barrierColor: const Color(0xAA000000),
+    builder: (ctx) => AnimatedBuilder(
+      animation: c,
+      builder: (ctx, _) => _DeleteEqPresetDialog(c: c),
+    ),
+  );
+}
+
+class _DeleteEqPresetDialog extends StatelessWidget {
+  final PlayerController c;
+
+  const _DeleteEqPresetDialog({required this.c});
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      insetPadding: const EdgeInsets.all(20),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 440),
+        child: WinampWindow(
+          title: 'DELETE PRESET',
+          leading: [
+            Padding(
+              padding: const EdgeInsets.only(right: 2),
+              child: SkinButton(
+                width: 26,
+                height: 26,
+                child: const SkinIcon(SkinIconType.window, size: 14),
+              ),
+            ),
+          ],
+          trailing: [
+            titleButton(
+              SkinIconType.close,
+              () => Navigator.of(context).pop(),
+              tooltip: 'Close',
+            ),
+          ],
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  constraints: const BoxConstraints(maxHeight: 240),
+                  decoration: insetDecoration(color: Skin.insetFill),
+                  clipBehavior: Clip.antiAlias,
+                  child: c.userPresets.isEmpty
+                      ? SizedBox(
+                          height: 72,
+                          child: Center(
+                            child: Text(
+                              'No saved presets',
+                              style: TextStyle(
+                                fontFamily: 'BarlowSemiCondensed',
+                                fontSize: 16,
+                                color: Skin.textDim,
+                              ),
+                            ),
+                          ),
+                        )
+                      : ListView.builder(
+                          shrinkWrap: true,
+                          padding: EdgeInsets.zero,
+                          itemExtent: 36,
+                          itemCount: c.userPresets.length,
+                          itemBuilder: (_, i) {
+                            final preset = c.userPresets[i];
+                            return Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      preset.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontFamily: 'BarlowSemiCondensed',
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w600,
+                                        color: Skin.textLight,
+                                      ),
+                                    ),
+                                  ),
+                                  SkinButton(
+                                    width: 70,
+                                    height: 26,
+                                    onTap: () => c.deleteUserPreset(
+                                      preset.name,
+                                    ),
+                                    child: Text(
+                                      'Delete',
+                                      style: SkinText.button(12),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                ),
+                const SizedBox(height: 8),
+                SkinButton(
+                  width: 80,
+                  height: 30,
+                  onTap: () => Navigator.of(context).pop(),
+                  child: Text('Close', style: SkinText.button(14)),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// Skinned About dialog.
@@ -630,12 +1234,492 @@ class _JumpToTrackDialogState extends State<_JumpToTrackDialog> {
   }
 }
 
+/// "Jump to time" dialog (`Ctrl+J`): seeks the current track to a position
+/// entered as `mm:ss` or plain seconds.
+Future<void> showJumpToTimeDialog(BuildContext context, PlayerController c) {
+  return showDialog<void>(
+    context: context,
+    barrierColor: const Color(0xAA000000),
+    builder: (ctx) => _JumpToTimeDialog(c: c),
+  );
+}
+
+class _JumpToTimeDialog extends StatefulWidget {
+  final PlayerController c;
+
+  const _JumpToTimeDialog({required this.c});
+
+  @override
+  State<_JumpToTimeDialog> createState() => _JumpToTimeDialogState();
+}
+
+class _JumpToTimeDialogState extends State<_JumpToTimeDialog> {
+  final TextEditingController _timeCtrl = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _timeCtrl.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final c = widget.c;
+    if (!c.hasSource || c.duration <= Duration.zero) {
+      setState(() => _error = 'No track loaded');
+      return;
+    }
+    final parsed = parseTimeInput(_timeCtrl.text);
+    if (parsed == null) {
+      setState(() => _error = 'Enter seconds or mm:ss');
+      return;
+    }
+    if (parsed > c.duration) {
+      setState(
+        () => _error = 'Beyond track length (${fmtDuration(c.duration)})',
+      );
+      return;
+    }
+    c.seek(parsed);
+    Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = widget.c;
+    final track = c.currentTrack;
+    final info = track == null
+        ? 'No track loaded'
+        : '${track.displayTitle}  •  '
+              '${fmtDuration(c.position)} / ${fmtDuration(c.duration)}';
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      insetPadding: const EdgeInsets.all(20),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: WinampWindow(
+          title: 'JUMP TO TIME',
+          showGrip: true,
+          leading: [
+            Padding(
+              padding: const EdgeInsets.only(right: 2),
+              child: SkinButton(
+                width: 26,
+                height: 26,
+                child: const SkinIcon(SkinIconType.window, size: 14),
+              ),
+            ),
+          ],
+          trailing: [
+            titleButton(
+              SkinIconType.close,
+              () => Navigator.of(context).pop(),
+              tooltip: 'Close',
+            ),
+          ],
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  info,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: SkinText.white(15),
+                ),
+                const SizedBox(height: 8),
+                Container(
+                  height: 30,
+                  decoration: insetDecoration(color: Skin.insetFill),
+                  alignment: Alignment.centerLeft,
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: TextField(
+                    controller: _timeCtrl,
+                    autofocus: true,
+                    onChanged: (_) {
+                      if (_error != null) setState(() => _error = null);
+                    },
+                    onSubmitted: (_) => _submit(),
+                    style: TextStyle(
+                      fontFamily: 'BarlowSemiCondensed',
+                      fontSize: 16,
+                      fontWeight: FontWeight.w500,
+                      color: Skin.textLight,
+                      height: 1.1,
+                    ),
+                    cursorColor: Skin.textLight,
+                    cursorWidth: 1.5,
+                    decoration: InputDecoration(
+                      isCollapsed: true,
+                      border: InputBorder.none,
+                      hintText: 'mm:ss or seconds, e.g. 1:30 or 90',
+                      hintStyle: TextStyle(
+                        fontFamily: 'BarlowSemiCondensed',
+                        fontSize: 15,
+                        color: Skin.hintColor,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                SizedBox(
+                  height: 18,
+                  child: Text(
+                    _error ?? '',
+                    style: TextStyle(
+                      fontFamily: 'BarlowSemiCondensed',
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: Skin.red,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    SkinButton(
+                      width: 80,
+                      height: 30,
+                      onTap: () => Navigator.of(context).pop(),
+                      child: Text('Cancel', style: SkinText.button(14)),
+                    ),
+                    const SizedBox(width: 6),
+                    SkinButton(
+                      width: 80,
+                      height: 30,
+                      onTap: _submit,
+                      child: Text('Jump', style: SkinText.button(14)),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Skinned play history dialog (Ctrl+H).
+Future<void> showHistoryDialog(BuildContext context, PlayerController c) {
+  return showDialog<void>(
+    context: context,
+    barrierColor: const Color(0xAA000000),
+    builder: (ctx) => _SavedTracksDialog(c: c, history: true),
+  );
+}
+
+/// Skinned bookmarks dialog (main menu).
+Future<void> showBookmarksDialog(BuildContext context, PlayerController c) {
+  return showDialog<void>(
+    context: context,
+    barrierColor: const Color(0xAA000000),
+    builder: (ctx) => _SavedTracksDialog(c: c, history: false),
+  );
+}
+
+class _SavedTracksDialog extends StatefulWidget {
+  final PlayerController c;
+  final bool history;
+
+  const _SavedTracksDialog({required this.c, required this.history});
+
+  @override
+  State<_SavedTracksDialog> createState() => _SavedTracksDialogState();
+}
+
+class _SavedTracksDialogState extends State<_SavedTracksDialog> {
+  String? _notice;
+  bool _noticeIsError = false;
+
+  void _setNotice(String message, {required bool error}) {
+    setState(() {
+      _notice = message;
+      _noticeIsError = error;
+    });
+  }
+
+  Future<void> _play(SavedTrack entry) async {
+    final missing = HistoryStore.isPathMissing(entry.path);
+    final ok = await widget.c.playEntry(
+      path: entry.path,
+      title: entry.title,
+      artist: entry.artist,
+    );
+    if (!mounted) return;
+    if (ok) {
+      Navigator.of(context).pop();
+      return;
+    }
+    _setNotice(
+      missing
+          ? 'File not found: ${entry.displayTitle}'
+          : 'Cannot play: ${entry.displayTitle}',
+      error: true,
+    );
+  }
+
+  void _add(SavedTrack entry) {
+    final added = widget.c.addEntryToPlaylist(
+      path: entry.path,
+      title: entry.title,
+      artist: entry.artist,
+    );
+    _setNotice(
+      added
+          ? 'Added to playlist: ${entry.displayTitle}'
+          : 'Already in playlist: ${entry.displayTitle}',
+      error: false,
+    );
+  }
+
+  void _remove(int index) {
+    if (widget.history) {
+      widget.c.removeHistoryAt(index);
+    } else {
+      widget.c.removeBookmarkAt(index);
+    }
+    setState(() => _notice = null);
+  }
+
+  void _clearAll() {
+    widget.c.clearHistory();
+    setState(() => _notice = null);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = widget.c;
+    final isHistory = widget.history;
+    return AnimatedBuilder(
+      animation: c,
+      builder: (context, _) {
+        final rows = <SavedTrack>[
+          if (isHistory) ...c.history else ...c.bookmarks,
+        ];
+        return Dialog(
+          backgroundColor: Colors.transparent,
+          insetPadding: const EdgeInsets.all(20),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560, maxHeight: 540),
+            child: WinampWindow(
+              title: isHistory ? 'PLAY HISTORY' : 'BOOKMARKS',
+              showGrip: true,
+              leading: [
+                Padding(
+                  padding: const EdgeInsets.only(right: 2),
+                  child: SkinButton(
+                    width: 26,
+                    height: 26,
+                    child: const SkinIcon(SkinIconType.window, size: 14),
+                  ),
+                ),
+              ],
+              trailing: [
+                titleButton(
+                  SkinIconType.close,
+                  () => Navigator.of(context).pop(),
+                  tooltip: 'Close',
+                ),
+              ],
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      constraints: const BoxConstraints(maxHeight: 300),
+                      decoration: insetDecoration(color: Skin.insetFill),
+                      clipBehavior: Clip.antiAlias,
+                      child: rows.isEmpty
+                          ? SizedBox(
+                              height: 80,
+                              child: Center(
+                                child: Text(
+                                  isHistory
+                                      ? 'No recently played tracks'
+                                      : 'No bookmarks yet',
+                                  style: TextStyle(
+                                    fontFamily: 'BarlowSemiCondensed',
+                                    fontSize: 16,
+                                    color: Skin.textDim,
+                                  ),
+                                ),
+                              ),
+                            )
+                          : ListView.builder(
+                              shrinkWrap: true,
+                              padding: EdgeInsets.zero,
+                              itemExtent: 34,
+                              itemCount: rows.length,
+                              itemBuilder: (_, i) {
+                                final e = rows[i];
+                                final missing = HistoryStore.isPathMissing(
+                                  e.path,
+                                );
+                                return GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: () => _play(e),
+                                  child: Tooltip(
+                                    message: missing
+                                        ? 'File missing: ${e.path}'
+                                        : 'Play ${e.displayTitle}',
+                                    waitDuration: const Duration(
+                                      milliseconds: 500,
+                                    ),
+                                    child: Container(
+                                      padding: const EdgeInsets.only(
+                                        left: 8,
+                                        right: 4,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              e.displayTitle,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontFamily:
+                                                    'BarlowSemiCondensed',
+                                                fontSize: 16,
+                                                fontWeight: FontWeight.w600,
+                                                color: missing
+                                                    ? Skin.textDim
+                                                    : Skin.textLight,
+                                              ),
+                                            ),
+                                          ),
+                                          if (missing)
+                                            Padding(
+                                              padding: const EdgeInsets.only(
+                                                left: 6,
+                                              ),
+                                              child: Text(
+                                                'MISSING',
+                                                style: TextStyle(
+                                                  fontFamily:
+                                                      'BarlowSemiCondensed',
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: Skin.red,
+                                                ),
+                                              ),
+                                            ),
+                                          const SizedBox(width: 8),
+                                          Text(
+                                            fmtTimestamp(e.recordedAt),
+                                            style: TextStyle(
+                                              fontFamily: 'BarlowSemiCondensed',
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w600,
+                                              color: Skin.textDim,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 4),
+                                          SkinButton(
+                                            width: 24,
+                                            height: 24,
+                                            tooltip: 'Add to playlist',
+                                            onTap: () => _add(e),
+                                            child: const SkinIcon(
+                                              SkinIconType.plus,
+                                              size: 10,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 2),
+                                          SkinButton(
+                                            width: 24,
+                                            height: 24,
+                                            tooltip: isHistory
+                                                ? 'Remove from history'
+                                                : 'Remove bookmark',
+                                            onTap: () => _remove(i),
+                                            child: const SkinIcon(
+                                              SkinIconType.close,
+                                              size: 9,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                    ),
+                    if (_notice != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: SizedBox(
+                          width: double.infinity,
+                          child: Text(
+                            _notice!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: 'BarlowSemiCondensed',
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: _noticeIsError ? Skin.red : Skin.teal,
+                            ),
+                          ),
+                        ),
+                      ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        if (isHistory) ...[
+                          SkinButton(
+                            width: 90,
+                            height: 30,
+                            onTap: rows.isEmpty ? null : _clearAll,
+                            child: Text(
+                              'Clear All',
+                              style: SkinText.button(14),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                        ],
+                        Text(
+                          isHistory
+                              ? '${c.history.length} TRACKS'
+                              : '${c.bookmarks.length} BOOKMARKS',
+                          style: SkinText.white(15),
+                        ),
+                        const Spacer(),
+                        SkinButton(
+                          width: 80,
+                          height: 30,
+                          onTap: () => Navigator.of(context).pop(),
+                          child: Text('Close', style: SkinText.button(14)),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
 const List<(String, String)> _shortcutHelp = [
   ('Space', 'Play / pause'),
   ('Z / B', 'Previous / next track'),
   ('X', 'Play'),
   ('C', 'Pause'),
   ('V', 'Stop'),
+  ('Ctrl/Cmd+V', 'Stop after current track'),
+  ('Shift+V', 'Stop with 3s fadeout (Cmd+Shift+V on macOS)'),
   ('S', 'Toggle shuffle'),
   ('R', 'Cycle repeat (off / all / one)'),
   ('M', 'Mute / unmute'),
@@ -644,6 +1728,9 @@ const List<(String, String)> _shortcutHelp = [
   ('L', 'Open files and play'),
   ('Shift+L', 'Open folder'),
   ('J', 'Jump to track'),
+  ('Ctrl/Cmd+J', 'Jump to time'),
+  ('Ctrl/Cmd+T', 'Toggle elapsed / remaining time'),
+  ('Alt+3', 'Show file info'),
   ('Playlist ↑ / ↓', 'Select previous / next track'),
   ('Playlist PgUp / PgDn', 'Select one page up / down'),
   ('Playlist Home / End', 'Select first / last track'),
@@ -658,6 +1745,8 @@ const List<(String, String)> _shortcutHelp = [
   ('Ctrl/Cmd+Shift+1', 'Show all panels'),
   ('Ctrl/Cmd+Shift+2', 'Toggle Equalizer'),
   ('Ctrl/Cmd+Shift+3', 'Toggle Playlist Editor'),
+  ('Ctrl/Cmd+H', 'Show play history'),
+  ('Ctrl/Cmd+Shift+H', 'Bookmark / unbookmark current track'),
   ('F1', 'Show this help'),
 ];
 

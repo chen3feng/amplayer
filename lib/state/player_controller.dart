@@ -11,6 +11,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/track.dart';
 import '../skin.dart';
+import '../utils/eqf.dart';
+import '../utils/format.dart';
+import '../utils/history_store.dart';
 import '../utils/metadata.dart';
 import 'spectrum_data.dart';
 
@@ -21,6 +24,36 @@ class EqPreset {
   final List<double> bands;
   final double preamp;
   const EqPreset(this.name, this.bands, this.preamp);
+
+  Map<String, dynamic> toJson() => {
+    'name': name,
+    'bands': bands,
+    'preamp': preamp,
+  };
+
+  static EqPreset? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final name = json['name'];
+    final bandsRaw = json['bands'];
+    final preamp = json['preamp'];
+    if (name is! String ||
+        name.trim().isEmpty ||
+        bandsRaw is! List ||
+        preamp is! num) {
+      return null;
+    }
+    final bands = <double>[];
+    for (final b in bandsRaw) {
+      if (b is! num) return null;
+      bands.add(b.toDouble().clamp(-20.0, 20.0).toDouble());
+    }
+    if (bands.length != 10) return null;
+    return EqPreset(
+      name.trim(),
+      bands,
+      preamp.toDouble().clamp(-20.0, 20.0).toDouble(),
+    );
+  }
 }
 
 const List<String> kEqBandLabels = [
@@ -139,6 +172,16 @@ class PlayerController extends ChangeNotifier {
   bool crossfade = false;
   LoopMode repeat = LoopMode.off;
 
+  /// When true the main timer shows the remaining time instead of elapsed.
+  bool timeRemaining = false;
+
+  /// When true playback stops at the end of the current track instead of
+  /// advancing to the next one. Transient (not persisted).
+  bool stopAfterCurrent = false;
+
+  /// True while a fade-out stop is in progress.
+  bool fadingOut = false;
+
   bool showEq = true;
   bool showPlaylist = true;
 
@@ -148,10 +191,19 @@ class PlayerController extends ChangeNotifier {
   List<double> eqBands = List<double>.filled(10, 0);
   String eqPresetName = 'Flat';
 
+  /// User-saved equalizer presets, persisted in SharedPreferences.
+  final List<EqPreset> userPresets = [];
+
   String playlistName = 'PLAYLIST 001';
   String filter = '';
   final Set<int> selected = {};
   String? lastError;
+
+  /// Recently played tracks, newest first (capped, persisted).
+  final List<HistoryEntry> history = [];
+
+  /// Bookmarked tracks, newest first (persisted).
+  final List<BookmarkEntry> bookmarks = [];
 
   /// Real-time spectrum data fed by the audio engine's FFT output.
   final SpectrumData spectrum = SpectrumData(barCount: 28);
@@ -188,12 +240,30 @@ class PlayerController extends ChangeNotifier {
   bool _hasSource = false;
   Timer? _errorTimer;
 
+  /// Multiplier applied on top of the controller volume while fading out.
+  /// Never persisted and never shown in the UI.
+  double _fadeGain = 1.0;
+  Timer? _fadeTimer;
+  int _fadeToken = 0;
+
   bool get hasSource => _hasSource;
+
+  /// Text shown on the main seven-segment timer.
+  String get timeDisplayText =>
+      timeRemaining ? fmtRemaining(position, duration) : fmtDuration(position);
 
   Track? get currentTrack =>
       (currentIndex >= 0 && currentIndex < playlist.length)
       ? playlist[currentIndex]
       : null;
+
+  /// Playback state: playing, paused (a source is loaded but not playing) or
+  /// stopped (no source loaded).
+  PlaybackStatus get playbackStatus {
+    if (playing) return PlaybackStatus.playing;
+    if (_hasSource) return PlaybackStatus.paused;
+    return PlaybackStatus.stopped;
+  }
 
   String get infoLine {
     final t = currentTrack;
@@ -236,6 +306,7 @@ class PlayerController extends ChangeNotifier {
           0,
           LoopMode.values.length - 1,
         )];
+    timeRemaining = _prefs.getBool('timeRemaining') ?? false;
     eqEnabled = _prefs.getBool('eqEnabled') ?? true;
     eqAuto = _prefs.getBool('eqAuto') ?? false;
     preamp = _prefs.getDouble('preamp') ?? 0;
@@ -249,6 +320,16 @@ class PlayerController extends ChangeNotifier {
       } catch (_) {}
     }
     eqPresetName = _prefs.getString('eqPreset') ?? 'Flat';
+    final userPresetsRaw = _prefs.getString('eqUserPresets');
+    if (userPresetsRaw != null) {
+      try {
+        final list = jsonDecode(userPresetsRaw) as List<dynamic>;
+        for (final e in list) {
+          final preset = EqPreset.fromJson(e);
+          if (preset != null) userPresets.add(preset);
+        }
+      } catch (_) {}
+    }
     showEq = _prefs.getBool('showEq') ?? true;
     showPlaylist = _prefs.getBool('showPlaylist') ?? true;
     final themeName = _prefs.getString('theme');
@@ -258,6 +339,16 @@ class PlayerController extends ChangeNotifier {
     );
     Skin.applyTheme(theme);
     playlistName = _prefs.getString('playlistName') ?? 'PLAYLIST 001';
+    history.addAll(
+      HistoryStore.decodeHistory(
+        _prefs.getString(HistoryStore.historyPrefsKey),
+      ),
+    );
+    bookmarks.addAll(
+      HistoryStore.decodeBookmarks(
+        _prefs.getString(HistoryStore.bookmarksPrefsKey),
+      ),
+    );
     if (currentIndex >= 0) selected.add(currentIndex);
     duration = currentTrack?.duration ?? Duration.zero;
   }
@@ -331,7 +422,9 @@ class PlayerController extends ChangeNotifier {
   void _applyVolume() {
     if (!_engineReady) return;
     final preampGain = pow(10, preamp / 20).toDouble();
-    final g = muted ? 0.0 : (volume * preampGain).clamp(0.0, 1.0).toDouble();
+    final g = muted
+        ? 0.0
+        : (volume * preampGain * _fadeGain).clamp(0.0, 1.0).toDouble();
     try {
       _soloud.setGlobalVolume(g);
     } catch (e) {
@@ -492,6 +585,17 @@ class PlayerController extends ChangeNotifier {
     _completed = true;
     _stopPosTimer();
     _handle = null;
+    _cancelFade(restoreVolume: false);
+    _fadeGain = 1.0;
+    _applyVolume();
+    if (stopAfterCurrent) {
+      stopAfterCurrent = false;
+      playing = false;
+      position = Duration.zero;
+      spectrum.reset();
+      notifyListeners();
+      return;
+    }
     if (repeat == LoopMode.one) {
       await playIndex(currentIndex);
       return;
@@ -507,6 +611,11 @@ class PlayerController extends ChangeNotifier {
     }
   }
 
+  /// Simulates the current track reaching its natural end. Exposed for tests
+  /// where the native audio engine is not bound.
+  @visibleForTesting
+  Future<void> handleTrackCompleteForTest() => _handleComplete();
+
   // ---------------------------------------------------------------------------
   // Transport
   // ---------------------------------------------------------------------------
@@ -516,6 +625,9 @@ class PlayerController extends ChangeNotifier {
     // Supersede any earlier load still in flight; only the newest request may
     // start a voice.
     final token = ++_playToken;
+    _cancelFade(restoreVolume: false);
+    _fadeGain = 1.0;
+    stopAfterCurrent = false;
     currentIndex = index;
     selected
       ..clear()
@@ -529,6 +641,7 @@ class PlayerController extends ChangeNotifier {
       playing = true;
       position = Duration.zero;
       duration = track.duration ?? duration;
+      _recordHistory(track);
       _savePlaylist();
       notifyListeners();
       return;
@@ -593,6 +706,8 @@ class PlayerController extends ChangeNotifier {
       _setError('Cannot play: ${track.displayTitle}');
     }
     if (_disposed || token != _playToken) return;
+    // Only record tracks whose playback actually started.
+    if (playing) _recordHistory(track);
     _savePlaylist();
     notifyListeners();
   }
@@ -602,7 +717,12 @@ class PlayerController extends ChangeNotifier {
       if (playlist.isNotEmpty) await playIndex(0);
       return;
     }
-    if (playing) return;
+    final wasFading = fadingOut;
+    _cancelFade();
+    if (playing) {
+      if (wasFading) notifyListeners();
+      return;
+    }
     final h = _handle;
     if (!_hasSource || h == null) {
       await playIndex(currentIndex);
@@ -628,6 +748,7 @@ class PlayerController extends ChangeNotifier {
   }
 
   Future<void> pause() async {
+    _cancelFade();
     final h = _handle;
     if (h != null && _engineReady) {
       try {
@@ -648,15 +769,72 @@ class PlayerController extends ChangeNotifier {
   }
 
   Future<void> stop() async {
+    _cancelFade(restoreVolume: false);
+    stopAfterCurrent = false;
     _playToken++;
     await _stopVoice();
+    _fadeGain = 1.0;
     playing = false;
     _completed = false;
     _hasSource = false;
     position = Duration.zero;
     duration = currentTrack?.duration ?? Duration.zero;
     spectrum.reset();
+    _applyVolume();
     notifyListeners();
+  }
+
+  /// Fades the engine volume to silence over [fadeDuration], then stops.
+  ///
+  /// The ramp is applied to the engine volume only; [volume] (displayed and
+  /// persisted) is untouched, and the engine is restored to it afterwards.
+  Future<void> stopWithFade({
+    Duration fadeDuration = const Duration(seconds: 3),
+  }) async {
+    if (!playing || !_hasSource || fadeDuration <= Duration.zero) {
+      await stop();
+      return;
+    }
+    _fadeTimer?.cancel();
+    final token = ++_fadeToken;
+    fadingOut = true;
+    _fadeGain = 1.0;
+    _applyVolume();
+    const stepMs = 50;
+    var elapsedMs = 0;
+    _fadeTimer = Timer.periodic(const Duration(milliseconds: stepMs), (timer) {
+      if (_disposed || token != _fadeToken) {
+        timer.cancel();
+        return;
+      }
+      elapsedMs += stepMs;
+      final t = elapsedMs / fadeDuration.inMilliseconds;
+      if (t >= 1.0) {
+        timer.cancel();
+        _fadeTimer = null;
+        _fadeGain = 0.0;
+        _applyVolume();
+        unawaited(stop());
+        return;
+      }
+      _fadeGain = 1.0 - t;
+      _applyVolume();
+    });
+    notifyListeners();
+  }
+
+  /// Cancels an in-progress fade. Restores the engine volume immediately
+  /// unless [restoreVolume] is false (used when a voice is being torn down).
+  void _cancelFade({bool restoreVolume = true}) {
+    final wasFading = fadingOut || _fadeGain != 1.0;
+    _fadeTimer?.cancel();
+    _fadeTimer = null;
+    _fadeToken++;
+    fadingOut = false;
+    if (restoreVolume) {
+      _fadeGain = 1.0;
+      if (wasFading) _applyVolume();
+    }
   }
 
   int? _nextIndex({bool auto = false}) {
@@ -674,12 +852,14 @@ class PlayerController extends ChangeNotifier {
   }
 
   Future<void> next() async {
+    stopAfterCurrent = false;
     final i = _nextIndex();
     if (i != null) await playIndex(i);
   }
 
   Future<void> previous() async {
     if (playlist.isEmpty) return;
+    stopAfterCurrent = false;
     if (position.inSeconds > 3 && _hasSource) {
       await seek(Duration.zero);
       return;
@@ -755,6 +935,19 @@ class PlayerController extends ChangeNotifier {
 
   void toggleCrossfade() {
     crossfade = !crossfade;
+    notifyListeners();
+  }
+
+  /// Toggles the main timer between elapsed and remaining time.
+  void toggleTimeDisplay() {
+    timeRemaining = !timeRemaining;
+    _prefs.setBool('timeRemaining', timeRemaining);
+    notifyListeners();
+  }
+
+  /// Toggles stopping playback after the current track finishes.
+  void toggleStopAfterCurrent() {
+    stopAfterCurrent = !stopAfterCurrent;
     notifyListeners();
   }
 
@@ -1105,6 +1298,143 @@ class PlayerController extends ChangeNotifier {
   }
 
   // ---------------------------------------------------------------------------
+  // Recently played history & bookmarks
+  // ---------------------------------------------------------------------------
+
+  void _recordHistory(Track track) {
+    HistoryStore.record(
+      history,
+      HistoryEntry(
+        path: track.path,
+        title: track.title,
+        artist: track.artist,
+        timestamp: DateTime.now(),
+      ),
+    );
+    _prefs.setString(
+      HistoryStore.historyPrefsKey,
+      HistoryStore.encodeHistory(history),
+    );
+  }
+
+  void _saveBookmarks() {
+    _prefs.setString(
+      HistoryStore.bookmarksPrefsKey,
+      HistoryStore.encodeBookmarks(bookmarks),
+    );
+  }
+
+  int _playlistIndexForPath(String path) {
+    final asset = HistoryStore.isAssetPath(path);
+    final key = HistoryStore.pathKey(path);
+    return playlist.indexWhere(
+      (t) => asset
+          ? t.isAsset && t.path == path
+          : !t.isAsset && HistoryStore.pathKey(t.path) == key,
+    );
+  }
+
+  /// Adds a saved entry (history/bookmark) to the playlist unless its path is
+  /// already present. Returns true when a new track was added.
+  bool addEntryToPlaylist({
+    required String path,
+    required String title,
+    required String artist,
+  }) {
+    if (path.isEmpty) return false;
+    if (_playlistIndexForPath(path) >= 0) return false;
+    final fallback = Track.fromPath(path);
+    playlist.add(
+      Track(
+        id: '${DateTime.now().microsecondsSinceEpoch}_${path.hashCode}',
+        title: title.trim().isEmpty ? fallback.title : title,
+        artist: artist.trim().isEmpty ? fallback.artist : artist,
+        path: path,
+        isAsset: HistoryStore.isAssetPath(path),
+      ),
+    );
+    _savePlaylist();
+    notifyListeners();
+    return true;
+  }
+
+  /// Plays a saved entry, adding it to the playlist first when missing.
+  /// Returns false (and reports an error) when the file no longer exists.
+  Future<bool> playEntry({
+    required String path,
+    required String title,
+    required String artist,
+  }) async {
+    if (path.isEmpty || HistoryStore.isPathMissing(path)) {
+      _setError('File not found: ${title.isEmpty ? path : title}');
+      notifyListeners();
+      return false;
+    }
+    var index = _playlistIndexForPath(path);
+    if (index < 0) {
+      addEntryToPlaylist(path: path, title: title, artist: artist);
+      index = _playlistIndexForPath(path);
+    }
+    if (index < 0) return false;
+    await playIndex(index);
+    return playing;
+  }
+
+  void removeHistoryAt(int index) {
+    if (index < 0 || index >= history.length) return;
+    history.removeAt(index);
+    _prefs.setString(
+      HistoryStore.historyPrefsKey,
+      HistoryStore.encodeHistory(history),
+    );
+    notifyListeners();
+  }
+
+  void clearHistory() {
+    if (history.isEmpty) return;
+    history.clear();
+    _prefs.setString(
+      HistoryStore.historyPrefsKey,
+      HistoryStore.encodeHistory(history),
+    );
+    notifyListeners();
+  }
+
+  bool isPathBookmarked(String path) =>
+      HistoryStore.isBookmarked(bookmarks, path);
+
+  bool get isCurrentTrackBookmarked {
+    final t = currentTrack;
+    return t != null && isPathBookmarked(t.path);
+  }
+
+  /// Adds or removes the current track from bookmarks. Returns true when the
+  /// track is now bookmarked; does nothing when there is no current track.
+  bool toggleCurrentTrackBookmark() {
+    final t = currentTrack;
+    if (t == null) return false;
+    final added = HistoryStore.toggleBookmark(
+      bookmarks,
+      BookmarkEntry(
+        path: t.path,
+        title: t.title,
+        artist: t.artist,
+        addedAt: DateTime.now(),
+      ),
+    );
+    _saveBookmarks();
+    notifyListeners();
+    return added;
+  }
+
+  void removeBookmarkAt(int index) {
+    if (index < 0 || index >= bookmarks.length) return;
+    bookmarks.removeAt(index);
+    _saveBookmarks();
+    notifyListeners();
+  }
+
+  // ---------------------------------------------------------------------------
   // Equalizer (real 10-band parametric EQ via SoLoud)
   // ---------------------------------------------------------------------------
 
@@ -1156,13 +1486,65 @@ class PlayerController extends ChangeNotifier {
       (e) => e.name == name,
       orElse: () => kEqPresets.first,
     );
-    eqBands = List<double>.from(preset.bands);
-    preamp = preset.preamp;
+    _applyEqValues(preset.name, preset.bands, preset.preamp);
+  }
+
+  void applyUserPreset(String name) {
+    for (final preset in userPresets) {
+      if (preset.name == name) {
+        _applyEqValues(preset.name, preset.bands, preset.preamp);
+        return;
+      }
+    }
+  }
+
+  /// Applies a preset loaded from a Winamp `.eqf` file.
+  void applyEqfPreset(EqfPreset preset) {
+    _applyEqValues(preset.name, preset.bands, preset.preamp);
+  }
+
+  void _applyEqValues(String name, List<double> bands, double preampValue) {
+    eqBands = [
+      for (final b in bands) b.clamp(-20.0, 20.0).toDouble(),
+    ];
+    if (eqBands.length != 10) {
+      eqBands = List<double>.filled(10, 0);
+    }
+    preamp = preampValue.clamp(-20.0, 20.0).toDouble();
     if (eqAuto) _applyAutoPreamp();
-    eqPresetName = preset.name;
+    eqPresetName = name;
     _saveEq();
     _applyEq();
     _applyVolume();
+    notifyListeners();
+  }
+
+  /// Saves the current bands and preamp as a named user preset, replacing an
+  /// existing user preset with the same name. Returns false for an empty name.
+  bool saveUserPreset(String name) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return false;
+    final preset = EqPreset(trimmed, List<double>.from(eqBands), preamp);
+    final i = userPresets.indexWhere((p) => p.name == trimmed);
+    if (i >= 0) {
+      userPresets[i] = preset;
+    } else {
+      userPresets.add(preset);
+    }
+    eqPresetName = trimmed;
+    _saveUserPresets();
+    _saveEq();
+    notifyListeners();
+    return true;
+  }
+
+  void deleteUserPreset(String name) {
+    final before = userPresets.length;
+    userPresets.removeWhere((p) => p.name == name);
+    if (userPresets.length == before) return;
+    if (eqPresetName == name) eqPresetName = 'Custom';
+    _saveUserPresets();
+    _saveEq();
     notifyListeners();
   }
 
@@ -1186,6 +1568,13 @@ class PlayerController extends ChangeNotifier {
     _prefs.setBool('eqAuto', eqAuto);
   }
 
+  void _saveUserPresets() {
+    _prefs.setString(
+      'eqUserPresets',
+      jsonEncode(userPresets.map((p) => p.toJson()).toList()),
+    );
+  }
+
   void _setError(String msg) {
     lastError = msg;
     _errorTimer?.cancel();
@@ -1204,6 +1593,8 @@ class PlayerController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _playToken++;
+    _fadeTimer?.cancel();
+    _fadeTimer = null;
     _errorTimer?.cancel();
     _stopPosTimer();
     _soundSub?.cancel();

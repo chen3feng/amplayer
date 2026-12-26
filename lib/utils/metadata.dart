@@ -33,6 +33,7 @@ TrackMetadata? _probeSync(String path) {
   int? bitrate;
   int? sampleRate;
   int? channels;
+  int? bitDepth;
   Duration? duration;
 
   // Raw ID3 tags are parsed here as well so legacy GBK / Big5 / mislabeled
@@ -66,6 +67,12 @@ TrackMetadata? _probeSync(String path) {
     // Ignore.
   }
 
+  try {
+    bitDepth = _probeBitDepth(file);
+  } catch (_) {
+    // Ignore.
+  }
+
   // audio_metadata_reader only reports an MP3 duration when a TLEN/APE tag
   // carries one, and misses plain CBR/VBR files that have an ID3v2 tag.
   // Probe the MPEG frames directly so every track shows its length before it
@@ -93,6 +100,7 @@ TrackMetadata? _probeSync(String path) {
     bitrate: bitrate,
     sampleRate: sampleRate,
     channels: channels,
+    bitDepth: bitDepth,
     duration: duration,
   );
   return meta.isEmpty ? null : meta;
@@ -431,6 +439,58 @@ int? _probeChannels(File file) {
       }
       final mode = (head[i + 3] >> 6) & 3;
       return mode == 3 ? 1 : 2;
+    }
+    return null;
+  } catch (_) {
+    return null;
+  } finally {
+    try {
+      raf?.closeSync();
+    } catch (_) {}
+  }
+}
+
+/// Best-effort bit depth from a WAV PCM header or FLAC STREAMINFO block.
+int? _probeBitDepth(File file) {
+  RandomAccessFile? raf;
+  try {
+    raf = file.openSync();
+    final head = raf.readSync(64 * 1024);
+    if (head.length < 22) return null;
+
+    // WAV / RIFF: `fmt ` chunk carries the format tag and bits per sample.
+    if (_ascii(head, 0, 4) == 'RIFF' && _ascii(head, 8, 4) == 'WAVE') {
+      var off = 12;
+      while (off + 8 <= head.length) {
+        final id = _ascii(head, off, 4);
+        final size = _u32le(head, off + 4);
+        if (id == 'fmt ') {
+          if (off + 24 > head.length) return null;
+          final format = _u16le(head, off + 8);
+          final bits = _u16le(head, off + 22);
+          if (format == 1 || format == 3) {
+            return bits > 0 ? bits : null;
+          }
+          if (format == 0xFFFE && size >= 40 && off + 28 <= head.length) {
+            final valid = _u16le(head, off + 26);
+            if (valid > 0) return valid;
+            return bits > 0 ? bits : null;
+          }
+          return null;
+        }
+        if (size < 0) break;
+        off += 8 + size + (size.isOdd ? 1 : 0);
+      }
+      return null;
+    }
+
+    // FLAC STREAMINFO: bits per sample live in the low bit of byte 20 and
+    // the high nibble of byte 21, stored as (bits - 1).
+    if (_ascii(head, 0, 4) == 'fLaC') {
+      if (head.length < 26) return null;
+      if ((head[4] & 0x7F) != 0) return null; // STREAMINFO is block type 0.
+      final bits = (((head[20] & 0x01) << 4) | ((head[21] >> 4) & 0x0F)) + 1;
+      return bits;
     }
     return null;
   } catch (_) {
