@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import 'services/window_fit.dart';
 import 'skin.dart';
 import 'state/player_controller.dart';
 import 'widgets/equalizer_window.dart';
@@ -10,8 +11,9 @@ import 'widgets/playlist_window.dart';
 
 class AmplayerApp extends StatelessWidget {
   final PlayerController controller;
+  final DesktopWindowFitter? windowFitter;
 
-  const AmplayerApp({super.key, required this.controller});
+  const AmplayerApp({super.key, required this.controller, this.windowFitter});
 
   @override
   Widget build(BuildContext context) {
@@ -31,7 +33,7 @@ class AmplayerApp extends StatelessWidget {
           selectionColor: Skin.blueHi.withValues(alpha: 0.35),
         ),
       ),
-      home: PlayerHome(controller: controller),
+      home: PlayerHome(controller: controller, windowFitter: windowFitter),
     );
   }
 }
@@ -41,17 +43,49 @@ class AmplayerApp extends StatelessWidget {
 /// landscape. The stage is laid out at a fixed 2x "remaster" resolution and
 /// uniformly scaled to fit, so text and vectors stay crisp and nothing
 /// overflows.
-class PlayerHome extends StatelessWidget {
+class PlayerHome extends StatefulWidget {
   final PlayerController controller;
+  final DesktopWindowFitter? windowFitter;
 
-  const PlayerHome({super.key, required this.controller});
+  const PlayerHome({super.key, required this.controller, this.windowFitter});
+
+  @override
+  State<PlayerHome> createState() => _PlayerHomeState();
+}
+
+class _PlayerHomeState extends State<PlayerHome> {
+  bool? _fittedShowEq;
+  bool? _fittedShowPlaylist;
+
+  void _fitDesktopWindow(PlayerController c, Size contentSize) {
+    final fitter = widget.windowFitter;
+    if (fitter == null) return;
+    if (defaultTargetPlatform == TargetPlatform.android) return;
+    if (_fittedShowEq == c.showEq && _fittedShowPlaylist == c.showPlaylist) {
+      return;
+    }
+    _fittedShowEq = c.showEq;
+    _fittedShowPlaylist = c.showPlaylist;
+    final stageHeight = naturalStageHeight(
+      showEq: c.showEq,
+      showPlaylist: c.showPlaylist,
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      fitter.fit(
+        contentSize: contentSize,
+        stageWidth: kStageWidth,
+        stageHeight: stageHeight,
+      );
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
-      animation: controller,
+      animation: widget.controller,
       builder: (context, _) {
-        final c = controller;
+        final c = widget.controller;
         final isAndroid = defaultTargetPlatform == TargetPlatform.android;
         return AppShortcuts(
           c: c,
@@ -75,6 +109,7 @@ class PlayerHome extends StatelessWidget {
                     padding: EdgeInsets.all(isAndroid ? 6 : 0),
                     child: LayoutBuilder(
                       builder: (context, constraints) {
+                        _fitDesktopWindow(c, constraints.biggest);
                         final landscape =
                             constraints.maxWidth > constraints.maxHeight;
                         // Android landscape: use two columns so the panels stay
@@ -87,7 +122,7 @@ class PlayerHome extends StatelessWidget {
                         if (!useColumns &&
                             !landscape &&
                             (isAndroid || c.showPlaylist)) {
-                          const stageWidth = 550.0;
+                          const stageWidth = kStageWidth;
                           // Natural height of the three stacked panels at
                           // design scale; below this the plain contain fit is
                           // used.

@@ -8,17 +8,27 @@ import 'package:window_manager/window_manager.dart';
 
 import 'app.dart';
 import 'services/background_audio.dart';
+import 'services/window_fit.dart';
 import 'services/window_title.dart';
 import 'state/player_controller.dart';
 
-Future<void> _initWindowTitle(PlayerController controller) async {
-  if (!supportsNativeWindowTitle) return;
+Future<DesktopWindowFitter?> _initDesktopWindow(
+  PlayerController controller,
+) async {
+  if (!supportsNativeWindowTitle) return null;
   try {
     await windowManager.ensureInitialized();
     final sync = WindowTitleSync(controller, setTitle: windowManager.setTitle);
     await sync.applyCurrent();
+    return DesktopWindowFitter(
+      readBounds: windowManager.getBounds,
+      writeBounds: (bounds) => windowManager.setBounds(bounds),
+      isMaximized: windowManager.isMaximized,
+      isFullScreen: windowManager.isFullScreen,
+    );
   } catch (e) {
-    debugPrint('Window title init error: $e');
+    debugPrint('Desktop window init error: $e');
+    return null;
   }
 }
 
@@ -35,9 +45,9 @@ Future<void> main() async {
   );
   final prefs = await SharedPreferences.getInstance();
   final controller = PlayerController(prefs);
-  await _initWindowTitle(controller);
+  final windowFitter = await _initDesktopWindow(controller);
   if (!kIsWeb && (Platform.isAndroid || Platform.isWindows)) {
     await initBackgroundAudio(controller);
   }
-  runApp(AmplayerApp(controller: controller));
+  runApp(AmplayerApp(controller: controller, windowFitter: windowFitter));
 }
