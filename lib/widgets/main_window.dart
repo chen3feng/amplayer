@@ -161,6 +161,14 @@ class MainWindow extends StatelessWidget {
           checked: c.theme == AppTheme.modern,
         ),
         const PopupMenuDivider(height: 8),
+        skinMenuItem('history', 'History...'),
+        skinMenuItem('bookmarks', 'Bookmarks...'),
+        skinMenuItem(
+          'bookmark_current',
+          'Bookmark current track',
+          checked: c.isCurrentTrackBookmarked,
+          enabled: c.currentTrack != null,
+        ),
         skinMenuItem('shortcuts', 'Keyboard shortcuts...'),
         skinMenuItem('about', 'About amplayer'),
         skinMenuItem('exit', 'Exit'),
@@ -175,6 +183,15 @@ class MainWindow extends StatelessWidget {
             break;
           case 'library':
             await showMediaLibrary(context, c);
+            break;
+          case 'history':
+            await showHistoryDialog(context, c);
+            break;
+          case 'bookmarks':
+            await showBookmarksDialog(context, c);
+            break;
+          case 'bookmark_current':
+            c.toggleCurrentTrackBookmark();
             break;
           case 'file_info':
             await showFileInfoDialog(context, c);

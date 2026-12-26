@@ -12,6 +12,7 @@ import '../state/player_controller.dart';
 import '../utils/eqf.dart';
 import '../utils/file_info.dart';
 import '../utils/format.dart';
+import '../utils/history_store.dart';
 import '../utils/playlist_io.dart';
 import '../utils/text_encoding.dart';
 import 'skin_icons.dart';
@@ -1404,6 +1405,313 @@ class _JumpToTimeDialogState extends State<_JumpToTimeDialog> {
   }
 }
 
+/// Skinned play history dialog (Ctrl+H).
+Future<void> showHistoryDialog(BuildContext context, PlayerController c) {
+  return showDialog<void>(
+    context: context,
+    barrierColor: const Color(0xAA000000),
+    builder: (ctx) => _SavedTracksDialog(c: c, history: true),
+  );
+}
+
+/// Skinned bookmarks dialog (main menu).
+Future<void> showBookmarksDialog(BuildContext context, PlayerController c) {
+  return showDialog<void>(
+    context: context,
+    barrierColor: const Color(0xAA000000),
+    builder: (ctx) => _SavedTracksDialog(c: c, history: false),
+  );
+}
+
+class _SavedTracksDialog extends StatefulWidget {
+  final PlayerController c;
+  final bool history;
+
+  const _SavedTracksDialog({required this.c, required this.history});
+
+  @override
+  State<_SavedTracksDialog> createState() => _SavedTracksDialogState();
+}
+
+class _SavedTracksDialogState extends State<_SavedTracksDialog> {
+  String? _notice;
+  bool _noticeIsError = false;
+
+  void _setNotice(String message, {required bool error}) {
+    setState(() {
+      _notice = message;
+      _noticeIsError = error;
+    });
+  }
+
+  Future<void> _play(SavedTrack entry) async {
+    final missing = HistoryStore.isPathMissing(entry.path);
+    final ok = await widget.c.playEntry(
+      path: entry.path,
+      title: entry.title,
+      artist: entry.artist,
+    );
+    if (!mounted) return;
+    if (ok) {
+      Navigator.of(context).pop();
+      return;
+    }
+    _setNotice(
+      missing
+          ? 'File not found: ${entry.displayTitle}'
+          : 'Cannot play: ${entry.displayTitle}',
+      error: true,
+    );
+  }
+
+  void _add(SavedTrack entry) {
+    final added = widget.c.addEntryToPlaylist(
+      path: entry.path,
+      title: entry.title,
+      artist: entry.artist,
+    );
+    _setNotice(
+      added
+          ? 'Added to playlist: ${entry.displayTitle}'
+          : 'Already in playlist: ${entry.displayTitle}',
+      error: false,
+    );
+  }
+
+  void _remove(int index) {
+    if (widget.history) {
+      widget.c.removeHistoryAt(index);
+    } else {
+      widget.c.removeBookmarkAt(index);
+    }
+    setState(() => _notice = null);
+  }
+
+  void _clearAll() {
+    widget.c.clearHistory();
+    setState(() => _notice = null);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = widget.c;
+    final isHistory = widget.history;
+    return AnimatedBuilder(
+      animation: c,
+      builder: (context, _) {
+        final rows = <SavedTrack>[
+          if (isHistory) ...c.history else ...c.bookmarks,
+        ];
+        return Dialog(
+          backgroundColor: Colors.transparent,
+          insetPadding: const EdgeInsets.all(20),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560, maxHeight: 540),
+            child: WinampWindow(
+              title: isHistory ? 'PLAY HISTORY' : 'BOOKMARKS',
+              showGrip: true,
+              leading: [
+                Padding(
+                  padding: const EdgeInsets.only(right: 2),
+                  child: SkinButton(
+                    width: 26,
+                    height: 26,
+                    child: const SkinIcon(SkinIconType.window, size: 14),
+                  ),
+                ),
+              ],
+              trailing: [
+                titleButton(
+                  SkinIconType.close,
+                  () => Navigator.of(context).pop(),
+                  tooltip: 'Close',
+                ),
+              ],
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      constraints: const BoxConstraints(maxHeight: 300),
+                      decoration: insetDecoration(color: Skin.insetFill),
+                      clipBehavior: Clip.antiAlias,
+                      child: rows.isEmpty
+                          ? SizedBox(
+                              height: 80,
+                              child: Center(
+                                child: Text(
+                                  isHistory
+                                      ? 'No recently played tracks'
+                                      : 'No bookmarks yet',
+                                  style: TextStyle(
+                                    fontFamily: 'BarlowSemiCondensed',
+                                    fontSize: 16,
+                                    color: Skin.textDim,
+                                  ),
+                                ),
+                              ),
+                            )
+                          : ListView.builder(
+                              shrinkWrap: true,
+                              padding: EdgeInsets.zero,
+                              itemExtent: 34,
+                              itemCount: rows.length,
+                              itemBuilder: (_, i) {
+                                final e = rows[i];
+                                final missing = HistoryStore.isPathMissing(
+                                  e.path,
+                                );
+                                return GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: () => _play(e),
+                                  child: Tooltip(
+                                    message: missing
+                                        ? 'File missing: ${e.path}'
+                                        : 'Play ${e.displayTitle}',
+                                    waitDuration: const Duration(
+                                      milliseconds: 500,
+                                    ),
+                                    child: Container(
+                                      padding: const EdgeInsets.only(
+                                        left: 8,
+                                        right: 4,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              e.displayTitle,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontFamily:
+                                                    'BarlowSemiCondensed',
+                                                fontSize: 16,
+                                                fontWeight: FontWeight.w600,
+                                                color: missing
+                                                    ? Skin.textDim
+                                                    : Skin.textLight,
+                                              ),
+                                            ),
+                                          ),
+                                          if (missing)
+                                            Padding(
+                                              padding: const EdgeInsets.only(
+                                                left: 6,
+                                              ),
+                                              child: Text(
+                                                'MISSING',
+                                                style: TextStyle(
+                                                  fontFamily:
+                                                      'BarlowSemiCondensed',
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: Skin.red,
+                                                ),
+                                              ),
+                                            ),
+                                          const SizedBox(width: 8),
+                                          Text(
+                                            fmtTimestamp(e.recordedAt),
+                                            style: TextStyle(
+                                              fontFamily: 'BarlowSemiCondensed',
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w600,
+                                              color: Skin.textDim,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 4),
+                                          SkinButton(
+                                            width: 24,
+                                            height: 24,
+                                            tooltip: 'Add to playlist',
+                                            onTap: () => _add(e),
+                                            child: const SkinIcon(
+                                              SkinIconType.plus,
+                                              size: 10,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 2),
+                                          SkinButton(
+                                            width: 24,
+                                            height: 24,
+                                            tooltip: isHistory
+                                                ? 'Remove from history'
+                                                : 'Remove bookmark',
+                                            onTap: () => _remove(i),
+                                            child: const SkinIcon(
+                                              SkinIconType.close,
+                                              size: 9,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                    ),
+                    if (_notice != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: SizedBox(
+                          width: double.infinity,
+                          child: Text(
+                            _notice!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: 'BarlowSemiCondensed',
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: _noticeIsError ? Skin.red : Skin.teal,
+                            ),
+                          ),
+                        ),
+                      ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        if (isHistory) ...[
+                          SkinButton(
+                            width: 90,
+                            height: 30,
+                            onTap: rows.isEmpty ? null : _clearAll,
+                            child: Text(
+                              'Clear All',
+                              style: SkinText.button(14),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                        ],
+                        Text(
+                          isHistory
+                              ? '${c.history.length} TRACKS'
+                              : '${c.bookmarks.length} BOOKMARKS',
+                          style: SkinText.white(15),
+                        ),
+                        const Spacer(),
+                        SkinButton(
+                          width: 80,
+                          height: 30,
+                          onTap: () => Navigator.of(context).pop(),
+                          child: Text('Close', style: SkinText.button(14)),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
 const List<(String, String)> _shortcutHelp = [
   ('Space', 'Play / pause'),
   ('Z / B', 'Previous / next track'),
@@ -1434,6 +1742,8 @@ const List<(String, String)> _shortcutHelp = [
   ('Ctrl/Cmd+Shift+1', 'Show all panels'),
   ('Ctrl/Cmd+Shift+2', 'Toggle Equalizer'),
   ('Ctrl/Cmd+Shift+3', 'Toggle Playlist Editor'),
+  ('Ctrl/Cmd+H', 'Show play history'),
+  ('Ctrl/Cmd+Shift+H', 'Bookmark / unbookmark current track'),
   ('F1', 'Show this help'),
 ];
 
