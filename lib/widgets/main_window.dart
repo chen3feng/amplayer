@@ -5,10 +5,12 @@ import 'package:flutter/material.dart';
 import '../services/desktop_shell.dart';
 import '../skin.dart';
 import '../state/player_controller.dart';
+import '../state/visualizer_settings.dart';
 import '../utils/format.dart';
 import '../utils/replaygain.dart';
 import 'actions.dart';
 import 'digital_display.dart';
+import 'marquee_text.dart';
 import 'output_device_dialog.dart';
 import 'skin_icons.dart';
 import 'skin_widgets.dart';
@@ -227,6 +229,33 @@ class MainWindow extends StatelessWidget {
       ),
     _mainMenuItem('shortcuts', 'Keyboard shortcuts...'),
     _mainMenuItem('about', 'About amplayer'),
+    const PopupMenuDivider(height: 8),
+    _mainMenuItem(
+      'viz_bars',
+      'Visualizer: Bars',
+      checked: c.visualizerMode == VisualizerMode.bars,
+    ),
+    _mainMenuItem(
+      'viz_scope',
+      'Visualizer: Oscilloscope',
+      checked: c.visualizerMode == VisualizerMode.oscilloscope,
+    ),
+    _mainMenuItem(
+      'viz_classic',
+      'Visualizer style: Classic',
+      checked: c.visualizerStyle == VisualizerStyle.classic,
+    ),
+    _mainMenuItem(
+      'viz_dots',
+      'Visualizer style: Dots',
+      checked: c.visualizerStyle == VisualizerStyle.dots,
+    ),
+    _mainMenuItem(
+      'track_notifier',
+      'Track change notifier',
+      checked: c.trackNotifierEnabled,
+    ),
+    const PopupMenuDivider(height: 8),
     _mainMenuItem('exit', 'Exit'),
   ];
 
@@ -340,6 +369,21 @@ class MainWindow extends StatelessWidget {
         break;
       case 'skin_open':
         await openWszSkin(context, c);
+        break;
+      case 'viz_bars':
+        c.setVisualizerMode(VisualizerMode.bars);
+        break;
+      case 'viz_scope':
+        c.setVisualizerMode(VisualizerMode.oscilloscope);
+        break;
+      case 'viz_classic':
+        c.setVisualizerStyle(VisualizerStyle.classic);
+        break;
+      case 'viz_dots':
+        c.setVisualizerStyle(VisualizerStyle.dots);
+        break;
+      case 'track_notifier':
+        c.toggleTrackNotifier();
         break;
       case 'global_hotkeys':
         c.toggleGlobalHotkeys();
@@ -600,10 +644,9 @@ class _DisplayScreen extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(
-                          title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                        MarqueeText(
+                          text: title,
+                          resetKey: '${c.currentTrack?.id}|${c.currentIndex}',
                           style: SkinText.white(17.5)
                               .copyWith(letterSpacing: 0.1),
                         ),
@@ -632,6 +675,8 @@ class _DisplayScreen extends StatelessWidget {
                 width: 236,
                 height: 58,
                 spectrum: c.spectrum,
+                mode: c.visualizerMode,
+                style: c.visualizerStyle,
               ),
             ],
           ),

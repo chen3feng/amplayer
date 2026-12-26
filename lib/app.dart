@@ -11,6 +11,7 @@ import 'widgets/equalizer_window.dart';
 import 'widgets/keyboard_shortcuts.dart';
 import 'widgets/main_window.dart';
 import 'widgets/playlist_window.dart';
+import 'widgets/track_notifier.dart';
 
 class AmplayerApp extends StatelessWidget {
   final PlayerController controller;
@@ -203,9 +204,7 @@ class _PlayerHomeState extends State<PlayerHome> {
         final shadeEq = !isAndroid && c.shadeEq;
         final shadePlaylist = !isAndroid && c.shadePlaylist;
         final flexiblePlaylist = !isAndroid && c.showPlaylist && !shadePlaylist;
-        return AppShortcuts(
-          c: c,
-          child: Scaffold(
+        final scaffold = Scaffold(
             backgroundColor: Skin.screenMid,
             body: Container(
               decoration: BoxDecoration(
@@ -365,6 +364,27 @@ class _PlayerHomeState extends State<PlayerHome> {
                 ),
               ),
             ),
+          );
+        return AppShortcuts(
+          c: c,
+          child: Stack(
+            children: [
+              scaffold,
+              Positioned.fill(
+                child: SafeArea(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+                    child: Align(
+                      alignment: Alignment.topCenter,
+                      child: TrackNotifierOverlay(
+                        notice: c.trackNotice,
+                        onDismiss: c.dismissTrackNotice,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         );
       },
