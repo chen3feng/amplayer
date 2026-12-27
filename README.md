@@ -69,7 +69,7 @@ Each release ships packages for every platform:
   - Pure-Dart AIFF/AIFC decoder (works on every platform): big-endian PCM
     8/16/24/32-bit, AIFC `sowt` little-endian PCM, `fl32`/`fl64` float and
     G.711 µ-law/A-law, converted to 16-bit WAV before playback.
-  - Platform decoder (`audio_decoder`): M4A/AAC/ALAC, WMA and MPEG Layer I/II
+  - Platform decoder (`audio_decoder`): M4A/M4B/AAC/ALAC, WMA and MPEG Layer I/II
     (`.mp1`/`.mp2`). MP1/MP2 support depends on the platform's MPEG audio
     decoder (verified on macOS/iOS through AVFoundation/AudioToolbox; Linux
     GStreamer and Windows Media Foundation generally provide MPEG audio

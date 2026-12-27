@@ -749,14 +749,31 @@ class PlayerController extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Whether a track must be decoded through the platform codec first.
   ///
-  /// SoLoud has no AAC/ALAC/MPEG Layer I/II decoder, so M4A, AAC, ALAC, WMA,
-  /// MP1 and MP2 are converted to WAV before playback. AIFF/AIFC are decoded
-  /// in Dart by [decodeAiffFileToWav], not by the platform codec.
+  /// SoLoud has no AAC/ALAC/MPEG Layer I/II decoder, so M4A/M4B, AAC, ALAC,
+  /// WMA, MP1 and MP2 are converted to WAV before playback. AIFF/AIFC are
+  /// decoded in Dart by [decodeAiffFileToWav], not by the platform codec.
   static bool needsPlatformDecode(String path) {
     final ext = _extOf(path);
     return ext.isNotEmpty &&
         !_soloudExtensions.contains(ext) &&
         !_aiffExtensions.contains(ext);
+  }
+
+  /// Input format hint for the platform decoder.
+  ///
+  /// M4B audiobooks use the same MP4/AAC container as M4A, and AIFC is the
+  /// AIFF container family, so map them to the hints platform decoders and
+  /// temporary input extensions recognize.
+  static String decoderFormatHint(String path) {
+    final ext = _extOf(path);
+    switch (ext) {
+      case 'm4b':
+        return 'm4a';
+      case 'aifc':
+        return 'aiff';
+      default:
+        return ext;
+    }
   }
 
   /// Whether a track must be pre-decoded to WAV before SoLoud can play it,
@@ -774,7 +791,7 @@ class PlayerController extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   /// Loads a file for SoLoud, converting formats it cannot decode itself
-  /// (M4A/AAC/ALAC, WMA, MP1/MP2, ...) to WAV with the platform decoder.
+  /// (M4A/M4B/AAC/ALAC, WMA, MP1/MP2, ...) to WAV with the platform decoder.
   ///
   /// AIFF/AIFC files are decoded first by the pure-Dart decoder so they play
   /// on every platform; unsupported AIFC compression types fall back to the
@@ -809,7 +826,7 @@ class PlayerController extends ChangeNotifier with WidgetsBindingObserver {
           // AVFoundation and other platform decoders know `.aiff`; AIFC is
           // the same container family, so use that extension for the temp
           // input file.
-          formatHint: ext == 'aifc' ? 'aiff' : ext,
+          formatHint: decoderFormatHint(track.path),
           format: AudioFormat.wav,
           options: const WavOptions(bitDepth: 16),
           cancelToken: token,
@@ -836,7 +853,7 @@ class PlayerController extends ChangeNotifier with WidgetsBindingObserver {
       final bytes = await File(track.path).readAsBytes();
       final wav = await AudioDecoder.convertToBytes(
         bytes,
-        formatHint: ext,
+        formatHint: decoderFormatHint(track.path),
         format: AudioFormat.wav,
         options: const WavOptions(bitDepth: 16),
         cancelToken: token,
