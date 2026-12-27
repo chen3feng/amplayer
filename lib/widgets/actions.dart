@@ -23,9 +23,16 @@ import 'skin_widgets.dart';
 /// Opens the native file picker and returns selected audio file paths.
 Future<List<String>> pickAudioFiles() async {
   try {
+    // Desktop audio filters omit several formats we play (M4A/M4B, FLAC, Opus,
+    // AIFF, ...), so use an explicit list there. On mobile keep the platform's
+    // audio/* picker, which already includes audiobooks and lossless formats.
+    final desktop = Platform.isMacOS || Platform.isWindows || Platform.isLinux;
     final files = await FilePicker.pickFiles(
       dialogTitle: 'Select audio files',
-      type: FileType.audio,
+      type: desktop ? FileType.custom : FileType.audio,
+      allowedExtensions: desktop
+          ? [for (final ext in _audioExtensions) ext.substring(1)]
+          : null,
     );
     return [
       for (final f in files)
@@ -1368,6 +1375,7 @@ const Set<String> _audioExtensions = {
   '.mp2',
   '.mp1',
   '.m4a',
+  '.m4b',
   '.aac',
   '.flac',
   '.wav',

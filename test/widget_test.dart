@@ -54,6 +54,7 @@ void main() {
     expect(PlayerController.needsPlatformDecode('/music/song.aiff'), isFalse);
     expect(PlayerController.needsPlatformDecode('/music/song.aifc'), isFalse);
     expect(PlayerController.needsPlatformDecode('/music/song.m4a'), isTrue);
+    expect(PlayerController.needsPlatformDecode('/music/song.m4b'), isTrue);
     expect(PlayerController.needsPlatformDecode('/music/song.AAC'), isTrue);
     expect(PlayerController.needsPlatformDecode('/music/song.alac'), isTrue);
     expect(PlayerController.needsPlatformDecode('/music/song.wma'), isTrue);
@@ -68,7 +69,13 @@ void main() {
     expect(PlayerController.needsPredecode('/music/song.aifc'), isTrue);
     expect(PlayerController.needsPredecode('/music/song.mp1'), isTrue);
     expect(PlayerController.needsPredecode('/music/song.mp2'), isTrue);
+    expect(PlayerController.needsPredecode('/music/song.m4b'), isTrue);
     expect(PlayerController.needsPredecode('/music/song.mp3'), isFalse);
+    expect(PlayerController.decoderFormatHint('/music/book.m4b'), 'm4a');
+    expect(PlayerController.decoderFormatHint('/music/book.M4B'), 'm4a');
+    expect(PlayerController.decoderFormatHint('/music/song.m4a'), 'm4a');
+    expect(PlayerController.decoderFormatHint('/music/song.aifc'), 'aiff');
+    expect(PlayerController.decoderFormatHint('/music/song.mp3'), 'mp3');
   });
 
   test('Track JSON round-trips', () {
