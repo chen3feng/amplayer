@@ -67,20 +67,50 @@ void main() {
     expect(zoomedContentWidth(3.0), 1320);
   });
 
+  testWidgets('panel heights match the window fit constants', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final c = await _controller();
+    Future<double> heightOf(Widget w) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: Center(child: w)),
+        ),
+      );
+      await tester.pump();
+      return tester.getSize(find.byWidget(w)).height;
+    }
+
+    expect(await heightOf(MainWindow(c: c)), kMainPanelHeight);
+    expect(
+      await heightOf(MainWindow(c: c, shaded: true)),
+      kPanelWindowshadeHeight,
+    );
+    expect(await heightOf(EqualizerWindow(c: c)), kEqualizerPanelHeight);
+    expect(
+      await heightOf(EqualizerWindow(c: c, shaded: true)),
+      kPanelWindowshadeHeight,
+    );
+    expect(
+      await heightOf(PlaylistWindow(c: c, shaded: true)),
+      kPanelWindowshadeHeight,
+    );
+  });
+
   test('windowshade collapses panels to their title bars', () {
-    expect(kPanelWindowshadeHeight, 40);
+    expect(kPanelWindowshadeHeight, 44);
     expect(
       fixedStageHeight(showEq: true),
       kMainPanelHeight + kEqualizerPanelHeight,
     );
     expect(
       fixedStageHeight(showEq: true, shadeMain: true),
-      40 + kEqualizerPanelHeight,
+      44 + kEqualizerPanelHeight,
     );
-    expect(fixedStageHeight(showEq: true, shadeMain: true, shadeEq: true), 80);
+    expect(fixedStageHeight(showEq: true, shadeMain: true, shadeEq: true), 88);
     expect(
       naturalStageHeight(showEq: true, showPlaylist: true, shadeMain: true),
-      40 + kEqualizerPanelHeight + kPlaylistPanelHeight,
+      44 + kEqualizerPanelHeight + kPlaylistPanelHeight,
     );
     expect(
       naturalStageHeight(
@@ -88,7 +118,7 @@ void main() {
         showPlaylist: true,
         shadePlaylist: true,
       ),
-      kMainPanelHeight + 40,
+      kMainPanelHeight + 44,
     );
     expect(hasFlexiblePlaylist(showPlaylist: true, shadePlaylist: false), true);
     expect(hasFlexiblePlaylist(showPlaylist: true, shadePlaylist: true), false);
@@ -103,10 +133,10 @@ void main() {
       showPlaylist: true,
       shadePlaylist: true,
     );
-    expect(limits.aspectRatio, closeTo(550 / (kMainPanelHeight + 40), 1e-9));
+    expect(limits.aspectRatio, closeTo(550 / (kMainPanelHeight + 44), 1e-9));
     expect(
       limits.minHeight,
-      closeTo((kMainPanelHeight + 40) * 320 / 550, 1e-9),
+      closeTo((kMainPanelHeight + 44) * 320 / 550, 1e-9),
     );
   });
 
@@ -154,7 +184,7 @@ void main() {
       expect(writes.last.width, 440);
       expect(
         writes.last.height,
-        closeTo((40 + kEqualizerPanelHeight + 351) * 0.8 + 28, 0.01),
+        closeTo((44 + kEqualizerPanelHeight + 351) * 0.8 + 28, 0.01),
       );
 
       // Unshading restores the expanded playlist height (720 px content).
@@ -203,12 +233,12 @@ void main() {
         showPlaylist: false,
         shadeMain: true,
       );
-      expect(ratios.last, closeTo(550 / (40 + kEqualizerPanelHeight), 1e-9));
+      expect(ratios.last, closeTo(550 / (44 + kEqualizerPanelHeight), 1e-9));
       expect(writes, hasLength(1));
       expect(writes.single.width, 440);
       expect(
         writes.single.height,
-        closeTo((40 + kEqualizerPanelHeight) * 0.8 + 28, 0.01),
+        closeTo((44 + kEqualizerPanelHeight) * 0.8 + 28, 0.01),
       );
 
       await fitter.fit(
@@ -329,7 +359,7 @@ void main() {
       showPlaylist: true,
       shadePlaylist: true,
     );
-    final shadedNatural = fixedStageHeight(showEq: true) + 40;
+    final shadedNatural = fixedStageHeight(showEq: true) + 44;
     expect(ratios.last, closeTo(550 / shadedNatural, 1e-9));
     expect(writes, hasLength(1));
     expect(writes.single.width, 440);
