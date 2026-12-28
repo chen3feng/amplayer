@@ -69,32 +69,35 @@ void main() {
 
   testWidgets('panel heights match the window fit constants', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
-    addTearDown(() => debugDefaultTargetPlatformOverride = null);
-    final c = await _controller();
-    Future<double> heightOf(Widget w) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(body: Center(child: w)),
-        ),
-      );
-      await tester.pump();
-      return tester.getSize(find.byWidget(w)).height;
-    }
+    try {
+      final c = await _controller();
+      Future<double> heightOf(Widget w) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(body: Center(child: w)),
+          ),
+        );
+        await tester.pump();
+        return tester.getSize(find.byWidget(w)).height;
+      }
 
-    expect(await heightOf(MainWindow(c: c)), kMainPanelHeight);
-    expect(
-      await heightOf(MainWindow(c: c, shaded: true)),
-      kPanelWindowshadeHeight,
-    );
-    expect(await heightOf(EqualizerWindow(c: c)), kEqualizerPanelHeight);
-    expect(
-      await heightOf(EqualizerWindow(c: c, shaded: true)),
-      kPanelWindowshadeHeight,
-    );
-    expect(
-      await heightOf(PlaylistWindow(c: c, shaded: true)),
-      kPanelWindowshadeHeight,
-    );
+      expect(await heightOf(MainWindow(c: c)), kMainPanelHeight);
+      expect(
+        await heightOf(MainWindow(c: c, shaded: true)),
+        kPanelWindowshadeHeight,
+      );
+      expect(await heightOf(EqualizerWindow(c: c)), kEqualizerPanelHeight);
+      expect(
+        await heightOf(EqualizerWindow(c: c, shaded: true)),
+        kPanelWindowshadeHeight,
+      );
+      expect(
+        await heightOf(PlaylistWindow(c: c, shaded: true)),
+        kPanelWindowshadeHeight,
+      );
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
   });
 
   test('windowshade collapses panels to their title bars', () {
