@@ -23,8 +23,9 @@ const double kMinWindowWidth = 320.0;
 /// Sentinel for "no upper bound" passed to window size setters.
 const double kUnboundedWindowSize = 100000.0;
 
-/// Height of any panel collapsed to its title bar (4 px frame + 32 px bar).
-const double kPanelWindowshadeHeight = 40.0;
+/// Height of any panel collapsed to its title bar (32 px bar + 6 px window
+/// frame padding per side: 4 px Container padding plus 2 px bevel).
+const double kPanelWindowshadeHeight = 44.0;
 
 /// Manual zoom range: 1x–3x in half steps.
 const double kZoomMin = 1.0;
